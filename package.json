@@ -1,0 +1,21 @@
+{
+  "name": "royaltylord",
+  "version": "1.0.0",
+  "description": "Royaume médiéval multijoueur en pixel art - gestion, ressources, population et guerre. Style Stardew Valley, vue de dessus.",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js"
+  },
+  "engines": {
+    "node": ">=16"
+  },
+  "keywords": [
+    "medieval",
+    "pixel-art",
+    "multiplayer",
+    "kingdom",
+    "war",
+    "game"
+  ],
+  "license": "MIT"
+}
