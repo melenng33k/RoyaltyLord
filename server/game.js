@@ -1,9 +1,9 @@
 'use strict';
 
 /*
- * Logique du jeu cote serveur : royaumes, ressources, population,
- * construction, recrutement, guerre et diffusion de l'etat aux clients.
- * Le serveur fait autorite ; les clients ne font que demander des actions.
+ * Logique du jeu côté serveur : royaumes, ressources, population,
+ * construction, recrutement, guerre et diffusion de l'état aux clients.
+ * Le serveur fait autorité ; les clients ne font que demander des actions.
  */
 
 const crypto = require('crypto');
@@ -15,7 +15,7 @@ const BUILDINGS = {
   castle: {
     name: 'Château', w: 2, h: 2, cost: {}, hp: 600,
     prod: { gold: 0.35 }, popCap: 8,
-    desc: 'Coeur du royaume. +0,35 or/s (impots). +8 habitants.',
+    desc: 'Cœur du royaume. +0,35 or/s (impôts). +8 habitants.',
   },
   farm: {
     name: 'Ferme', w: 1, h: 1, cost: { wood: 25 }, hp: 120,
@@ -23,24 +23,24 @@ const BUILDINGS = {
     desc: '+1,1 nourriture/s.',
   },
   lumber: {
-    name: 'Bucheron', w: 1, h: 1, cost: { wood: 15, food: 15 }, hp: 100,
+    name: 'Bûcheron', w: 1, h: 1, cost: { wood: 15, food: 15 }, hp: 100,
     prod: { wood: 0.9 }, needsTrees: true,
-    desc: '+0,9 bois/s. Production x1,6 pres des arbres, x0,5 sinon.',
+    desc: '+0,9 bois/s. Production x1,6 près des arbres, x0,5 sinon.',
   },
   quarry: {
-    name: 'Carriere', w: 1, h: 1, cost: { wood: 35, food: 15 }, hp: 120,
+    name: 'Carrière', w: 1, h: 1, cost: { wood: 35, food: 15 }, hp: 120,
     prod: { stone: 0.55 }, needsRocks: true,
-    desc: '+0,55 pierre/s. Production x1,6 pres des rochers, x0,5 sinon.',
+    desc: '+0,55 pierre/s. Production x1,6 près des rochers, x0,5 sinon.',
   },
   house: {
     name: 'Maison', w: 1, h: 1, cost: { wood: 20, stone: 10 }, hp: 90,
     popCap: 6,
-    desc: '+6 capacite de population.',
+    desc: '+6 capacité de population.',
   },
   barracks: {
     name: 'Caserne', w: 1, h: 1, cost: { wood: 50, stone: 25 }, hp: 180,
     soldierCap: 10,
-    desc: 'Permet de recruter jusqu\'a 10 soldats (par caserne).',
+    desc: 'Permet de recruter jusqu\'à 10 soldats (par caserne).',
   },
 };
 
@@ -48,10 +48,10 @@ const SOLDIER_COST = { food: 18, gold: 6 };
 const START_RES = { food: 120, wood: 90, stone: 40, gold: 15 };
 const START_RES_WEAK = { food: 80, wood: 55, stone: 25, gold: 10 };
 const START_POP = 5;
-const TERRITORY_RADIUS = 6.5;      // distance max de construction autour du chateau
-const ARMY_SPEED = 1.9;            // tuiles/s a l'aller
+const TERRITORY_RADIUS = 6.5;      // distance max de construction autour du château
+const ARMY_SPEED = 1.9;            // tuiles/s à l'aller
 const ARMY_SPEED_BACK = 2.6;       // tuiles/s au retour
-const BATTLE_SECONDS = 8;          // duree d'une bataille
+const BATTLE_SECONDS = 8;          // durée d'une bataille
 const MAX_KINGDOMS = 12;
 const MAX_EVENTS = 25;
 
@@ -79,18 +79,18 @@ function safeName(raw) {
   return n || 'Royaume sans nom';
 }
 
-// ---------------------------------------------------------------- creation
+// ---------------------------------------------------------------- création
 
 function createGame(world) {
   const kingdoms = new Map();      // id -> royaume
   const conns = new Set();         // connexions websocket ouvertes
   const connOwner = new Map();     // conn -> ownerId
-  const events = [];               // journal partage
+  const events = [];               // journal partagé
   let nextId = 1;
   let nextBuildingId = 1;
   let startSlots = 0;
 
-  // Occupation des tuiles par les batiments : "x,y" -> building
+  // Occupation des tuiles par les bâtiments : "x,y" -> building
   const occupied = new Map();
   function occupyBuilding(b) {
     const def = BUILDINGS[b.type];
@@ -141,7 +141,7 @@ function createGame(world) {
       army: null,
       growth: 0,
       famine: 0,
-      crowns: 0,   // chateaux detruits par ce royaume
+      crowns: 0,   // châteaux détruits par ce royaume
       lastRaid: 0,
     };
     const castle = {
@@ -157,7 +157,7 @@ function createGame(world) {
     return k;
   }
 
-  // -------------------------------------------------------------- batiments
+  // -------------------------------------------------------------- bâtiments
 
   function buildingAt(x, y) {
     return occupied.get(x + ',' + y) || null;
@@ -178,23 +178,23 @@ function createGame(world) {
 
   function canBuild(k, type, x, y) {
     const def = BUILDINGS[type];
-    if (!def || type === 'castle') return 'Batiment inconnu.';
-    if (!k.alive) return 'Votre royaume est tombe.';
+    if (!def || type === 'castle') return 'Bâtiment inconnu.';
+    if (!k.alive) return 'Votre royaume est tombé.';
     if (!Number.isInteger(x) || !Number.isInteger(y)) return 'Position invalide.';
     if (x < 1 || y < 1 || x + def.w > W - 1 || y + def.h > H - 1) return 'Hors de la carte.';
     const cx = k.castle.x + 0.5;
     const cy = k.castle.y + 0.5;
     const bx = x + def.w / 2 - 0.5;
     const by = y + def.h / 2 - 0.5;
-    if (dist(bx, by, cx, cy) > TERRITORY_RADIUS) return 'Hors de votre territoire (autour du chateau).';
+    if (dist(bx, by, cx, cy) > TERRITORY_RADIUS) return 'Hors de votre territoire (autour du château).';
     for (let dy = 0; dy < def.h; dy++) {
       for (let dx = 0; dx < def.w; dx++) {
         const tx = x + dx;
         const ty = y + dy;
         const tile = world.tiles[ty * W + tx];
         if (tile < TILE.GRASS) return 'Impossible de construire sur l\'eau ou la plage.';
-        if (world.objGrid[ty * W + tx] !== OBJ.NONE) return 'Le terrain est obstrue (arbre ou rocher).';
-        if (buildingAt(tx, ty)) return 'La zone est deja occupee.';
+        if (world.objGrid[ty * W + tx] !== OBJ.NONE) return 'Le terrain est obstrué (arbre ou rocher).';
+        if (buildingAt(tx, ty)) return 'La zone est déjà occupée.';
       }
     }
     for (const [res, cost] of Object.entries(def.cost)) {
@@ -232,7 +232,7 @@ function createGame(world) {
   }
 
   function doRecruit(k) {
-    if (!k.alive) return 'Votre royaume est tombe.';
+    if (!k.alive) return 'Votre royaume est tombé.';
     const cap = soldierCap(k);
     if (cap === 0) return 'Construisez d\'abord une caserne.';
     if (k.soldiers >= cap) return 'Caserne(s) pleine(s) : ' + k.soldiers + '/' + cap + ' soldats.';
@@ -247,13 +247,13 @@ function createGame(world) {
   // ------------------------------------------------------------------ guerre
 
   function launchAttack(k, targetId, units) {
-    if (!k.alive) return 'Votre royaume est tombe.';
-    if (k.army) return 'Votre armée est deja en campagne.';
+    if (!k.alive) return 'Votre royaume est tombé.';
+    if (k.army) return 'Votre armée est déjà en campagne.';
     if (!Number.isInteger(units) || units < 1) return 'Nombre de soldats invalide.';
     if (units > k.soldiers) return 'Vous n\'avez que ' + k.soldiers + ' soldat(s).';
     const target = kingdoms.get(targetId);
-    if (!target || !target.alive) return 'Ce royaume n\'existe pas ou est deja tombe.';
-    if (target.id === k.id) return 'Vous ne pouvez pas vous attaquer vous-meme.';
+    if (!target || !target.alive) return 'Ce royaume n\'existe pas ou est déjà tombé.';
+    if (target.id === k.id) return 'Vous ne pouvez pas vous attaquer vous-même.';
     k.soldiers -= units;
     const d = dist(k.castle.x, k.castle.y, target.castle.x, target.castle.y);
     k.army = {
@@ -265,7 +265,7 @@ function createGame(world) {
       timer: 0,
       battle: null,
     };
-    pushEvent('L\'armee de ' + k.name + ' (' + units + ' soldats) marche sur ' + target.name + ' !', true);
+    pushEvent('L\'armée de ' + k.name + ' (' + units + ' soldats) marche sur ' + target.name + ' !', true);
     return null;
   }
 
@@ -280,28 +280,28 @@ function createGame(world) {
         army.progress = 1;
         if (!target || !target.alive) {
           army.phase = 'return';
-          pushEvent('L\'armee de ' + k.name + ' rentre : la cible n\'existe plus.');
+          pushEvent('L\'armée de ' + k.name + ' rentre : la cible n\'existe plus.');
           return;
         }
         army.phase = 'battle';
         army.timer = BATTLE_SECONDS;
         army.battle = { atkLost: 0, defLost: 0 };
         army.speedBack = Math.max(dist(k.castle.x, k.castle.y, target.castle.x, target.castle.y), 1);
-        pushEvent('Bataille : l\'armee de ' + k.name + ' attaque ' + target.name + ' !', true);
+        pushEvent('Bataille : l\'armée de ' + k.name + ' attaque ' + target.name + ' !', true);
       }
       return;
     }
 
     if (army.phase === 'battle') {
       army.timer -= dt;
-      // Le chateau peut tomber pendant l'assaut -> la bataille s'arrete
+      // Le château peut tomber pendant l'assaut -> la bataille s'arrête
       if (!target || !target.alive || target.castle.hp <= 0) {
         army.phase = 'return';
         return;
       }
       if (target.soldiers > 0) {
         const atkPower = army.units * (0.7 + Math.random() * 0.5);
-        const defPower = target.soldiers * (0.95 + Math.random() * 0.5) + 3; // avantage du defenseur
+        const defPower = target.soldiers * (0.95 + Math.random() * 0.5) + 3; // avantage du défenseur
         const defLoss = clamp(Math.round(atkPower * 0.28 * (0.7 + Math.random() * 0.6)), 0, target.soldiers);
         const atkLoss = clamp(Math.round(defPower * 0.24 * (0.7 + Math.random() * 0.6)), 1, army.units);
         target.soldiers -= defLoss;
@@ -309,7 +309,7 @@ function createGame(world) {
         army.battle.atkLost += atkLoss;
         army.battle.defLost += defLoss;
       } else {
-        // sac du chateau : plus aucun defenseur
+        // sac du château : plus aucun défenseur
         const dmg = 30 + army.units * 2;
         target.castle.hp -= dmg;
         target.lastRaid = Date.now();
@@ -333,11 +333,11 @@ function createGame(world) {
               looted += loot;
             }
           }
-          pushEvent(k.name + ' a pille le royaume de ' + target.name + ' (' + looted + ' ressources) !', true);
+          pushEvent(k.name + ' a pillé le royaume de ' + target.name + ' (' + looted + ' ressources) !', true);
         } else if (army.units > 0) {
-          pushEvent('L\'assaut de ' + k.name + ' sur ' + target.name + ' a ete repousse !');
+          pushEvent('L\'assaut de ' + k.name + ' sur ' + target.name + ' a été repoussé !');
         } else {
-          pushEvent('L\'armee de ' + k.name + ' a ete anantie par ' + target.name + ' !', true);
+          pushEvent('L\'armée de ' + k.name + ' a été anéantie par ' + target.name + ' !', true);
         }
       }
       return;
@@ -348,7 +348,7 @@ function createGame(world) {
       if (army.progress <= 0) {
         if (k.alive) {
           k.soldiers += army.units;
-          if (army.units > 0) pushEvent(army.units + ' soldat(s) de ' + k.name + ' sont rentres au chateau.');
+          if (army.units > 0) pushEvent(army.units + ' soldat(s) de ' + k.name + ' sont rentrés au château.');
         }
         k.army = null;
       }
@@ -363,10 +363,10 @@ function createGame(world) {
     target.army = null;
     target.soldiers = 0;
     by.crowns++;
-    pushEvent('LE CHATEAU DE ' + target.name.toUpperCase() + ' EST TOMBÉ ! ' + by.name + ' regne desormais sur ses terres.', true);
+    pushEvent('LE CHÂTEAU DE ' + target.name.toUpperCase() + ' EST TOMBÉ ! ' + by.name + ' règne désormais sur ses terres.', true);
   }
 
-  // -------------------------------------------------------------- economie
+  // -------------------------------------------------------------- économie
 
   function tickKingdom(k, dt) {
     if (!k.alive) return;
@@ -409,7 +409,7 @@ function createGame(world) {
           pushEvent(k.name + ' subit la famine : un habitant est mort.');
         } else if (k.soldiers > 0) {
           k.soldiers--;
-          pushEvent(k.name + ' subit la famine : un soldat a deserete.');
+          pushEvent(k.name + ' subit la famine : un soldat a déserté.');
         }
       }
     } else {
@@ -429,13 +429,13 @@ function createGame(world) {
       k.growth = Math.max(0, k.growth - dt * 0.5);
     }
 
-    // regeneration lente du chateau
+    // régénération lente du château
     if (k.castle.hp < BUILDINGS.castle.hp && Date.now() - k.lastRaid > 20000) {
       k.castle.hp = Math.min(BUILDINGS.castle.hp, k.castle.hp + 1.5 * dt);
     }
   }
 
-  // ------------------------------------------------------------- serialization
+  // ------------------------------------------------------------- sérialisation
 
   function publicOf(k) {
     let army = null;
@@ -541,7 +541,7 @@ function createGame(world) {
     return { food: r2(food - upkeep), wood: r2(wood), stone: r2(stone), gold: r2(gold) };
   }
 
-  // ------------------------------------------------------------------ reseau
+  // ------------------------------------------------------------------ réseau
 
   function sendWelcome(conn, k) {
     conn.sendJson({
@@ -586,10 +586,10 @@ function createGame(world) {
                   connOwner.set(conn, old.id);
                   old.ownerId = 'owner-' + old.id;
                   sendWelcome(conn, old);
-                  pushEvent(old.name + ' a repris le trone.');
+                  pushEvent(old.name + ' a repris le trône.');
                   break;
                 }
-                // royaume tombe : on autorise une recolonisation immediate
+                // royaume tombé : on autorise une recolonisation immédiate
                 connOwner.set(conn, old.id);
                 recolonize(old);
                 sendWelcome(conn, old);
@@ -603,7 +603,7 @@ function createGame(world) {
             const nk = makeKingdom(m.name);
             connOwner.set(conn, nk.id);
             sendWelcome(conn, nk);
-            pushEvent('Le royaume ' + nk.name + ' vient d\'etre fonde !', true);
+            pushEvent('Le royaume ' + nk.name + ' vient d\'être fondé !', true);
             break;
           }
           case 'build': {
@@ -628,7 +628,7 @@ function createGame(world) {
             if (!k) break;
             if (k.alive) break;
             recolonize(k);
-            pushEvent(k.name + ' a fonde un nouveau royaume sur d\'autres terres.');
+            pushEvent(k.name + ' a fondé un nouveau royaume sur d\'autres terres.');
             break;
           }
           default:
@@ -669,7 +669,7 @@ function createGame(world) {
       tickKingdom(k, dt);
       tickArmy(k, dt);
     }
-    // nettoyage periodique des journaux
+    // nettoyage périodique des journaux
     if (events.length > MAX_EVENTS) events.length = MAX_EVENTS;
   }
 

@@ -1,8 +1,8 @@
 'use strict';
 
 /*
- * Point d'entree : serveur HTTP (fichiers statiques) + WebSocket pour
- * la synchronisation du jeu. Aucune dependance externe, demarrage :
+ * Point d'entrée : serveur HTTP (fichiers statiques) + WebSocket pour
+ * la synchronisation du jeu. Aucune dépendance externe, démarrage :
  *   node server/index.js   (ou : npm start)
  */
 
@@ -31,12 +31,12 @@ const MIME = {
 const world = generateWorld((Math.random() * 0xffffffff) >>> 0);
 const game = createGame(world);
 
-// boucle economie + guerre : 1 tick par seconde
+// boucle économie + guerre : 1 tick par seconde
 setInterval(() => {
   try { game.tick(); } catch (e) { console.error('tick error', e); }
 }, 1000);
 
-// diffusion de l'etat : 2 fois par seconde
+// diffusion de l'état : 2 fois par seconde
 setInterval(() => {
   try { game.broadcast(); } catch (e) { console.error('broadcast error', e); }
 }, 500);
@@ -76,7 +76,7 @@ server.on('upgrade', (req, socket) => {
 
 server.listen(PORT, () => {
   console.log('==========================================================');
-  console.log('  RoyaltyLord - royaume medieval multijoueur en pixel art');
-  console.log('  Partie lancee : http://localhost:' + PORT);
+  console.log('  RoyaltyLord - royaume médiéval multijoueur en pixel art');
+  console.log('  Partie lancée : http://localhost:' + PORT);
   console.log('==========================================================');
 });

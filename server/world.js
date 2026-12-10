@@ -1,9 +1,9 @@
 'use strict';
 
 /*
- * Generation du monde partage : carte de 96x96 tuiles avec biomes
- * (ocean, eau, plage, prairie, foret, terre), arbres et rochers.
- * Bruit "value noise" deterministe, sans dependance externe.
+ * Génération du monde partagé : carte de 96x96 tuiles avec biomes
+ * (océan, eau, plage, prairie, forêt, terre), arbres et rochers.
+ * Bruit "value noise" déterministe, sans dépendance externe.
  */
 
 const W = 96;
@@ -66,7 +66,7 @@ function generateWorld(seed) {
       const dx = nx - 0.5;
       const dy = ny - 0.5;
       const d = Math.sqrt(dx * dx + dy * dy) * 2;
-      // ile : le relief descend vers les bords de la carte
+      // île : le relief descend vers les bords de la carte
       e = e * 0.7 + 0.3 - Math.pow(Math.max(0, d - 0.35), 1.6) * 1.15;
       const m = fbm(moistN, nx * 5.3 + 7.7, ny * 5.3 + 3.1, 3);
       let t;
@@ -80,7 +80,7 @@ function generateWorld(seed) {
     }
   }
 
-  // vegetation et rochers
+  // végétation et rochers
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const t = tiles[y * W + x];
@@ -105,9 +105,9 @@ function generateWorld(seed) {
   return { w: W, h: H, tiles, objGrid, objects, TILE, OBJ };
 }
 
-/* Site de depart pour le royaume numero `index` : anneaux concentriques
+/* Site de départ pour le royaume numéro `index` : anneaux concentriques
  * autour du centre, puis recherche en spirale d'une zone 5x5 praticable.
- * `taken` liste des spots deja occupes par d'autres royaumes vivants. */
+ * `taken` liste des spots déjà occupés par d'autres royaumes vivants. */
 function findStartSlot(world, index, taken) {
   taken = taken || [];
   const cx = W / 2;
@@ -153,14 +153,14 @@ function suitable(world, x, y) {
   for (let dy = -2; dy <= 2; dy++) {
     for (let dx = -2; dx <= 2; dx++) {
       const t = world.tiles[(y + dy) * W + (x + dx)];
-      if (t < TILE.SAND) return false; // pas d'ocean ni d'eau autour du chateau
+      if (t < TILE.SAND) return false; // pas d'océan ni d'eau autour du château
       if (t >= TILE.GRASS) walkable++;
     }
   }
   return walkable >= 21;
 }
 
-/* Degaage les objets autour du point de depart avant de poser le chateau. */
+/* Dégage les objets autour du point de départ avant de poser le château. */
 function clearObjectsAround(world, x, y, radius) {
   const kept = [];
   for (const o of world.objects) {

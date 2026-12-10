@@ -1,8 +1,8 @@
 'use strict';
 
 /*
- * Mini implementation WebSocket (RFC 6455) - zero dependance.
- * Supporte : handshake, frames texte binaires, masque client->serveur,
+ * Mini implémentation WebSocket (RFC 6455) - zéro dépendance.
+ * Supporte : handshake, frames texte/binaires, masque client->serveur,
  * ping/pong, fermeture et fragmentation basique des messages.
  */
 
@@ -37,7 +37,7 @@ class WsConnection extends EventEmitter {
   _onData(data) {
     if (!this.alive) return;
     this.buffer = Buffer.concat([this.buffer, data]);
-    // evite une memoire infinie si un client envoie n'importe quoi
+    // évite une mémoire infinie si un client envoie n'importe quoi
     if (this.buffer.length > 4 * 1024 * 1024) { this._close(); return; }
     let guard = 0;
     while (guard++ < 500) {
@@ -162,7 +162,7 @@ class WsConnection extends EventEmitter {
 }
 
 /**
- * Passe une requete HTTP "upgrade" en connexion WebSocket.
+ * Passe une requête HTTP "upgrade" en connexion WebSocket.
  * Renvoie une WsConnection ou null si la demande est invalide.
  */
 function acceptWebSocket(req, socket) {
