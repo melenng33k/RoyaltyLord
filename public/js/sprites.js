@@ -1,8 +1,8 @@
 'use strict';
 
 /*
- * RoyaltyLord - generation de tout le pixel art du jeu par code,
- * sans aucune image externe. 16 px = 1 tuile. Palette inspiree
+ * RoyaltyLord - génération de tout le pixel art du jeu par code,
+ * sans aucune image externe. 16 px = 1 tuile. Palette inspirée
  * des jeux de ferme pixel art : verts chauds, eau vive, terre ocre.
  */
 (function () {
@@ -50,7 +50,7 @@
     g.fillRect(x, y, w || 1, h || 1);
   }
 
-  /* Dessine un sprite depuis des lignes de caracteres (auto-completes). */
+  /* Dessine un sprite depuis des lignes de caractères (auto-complétées). */
   function fromMap(rows, pal) {
     const w = Math.max.apply(null, rows.map(r => r.length));
     const h = rows.length;
@@ -65,7 +65,7 @@
     return c;
   }
 
-  /* Eclaircit/assombrit une couleur hex (#rrggbb). */
+  /* Éclaircit/assombrit une couleur hex (#rrggbb). */
   function shade(hex, amt) {
     const n = parseInt(hex.slice(1), 16);
     const r = Math.max(0, Math.min(255, ((n >> 16) & 255) + Math.round(255 * amt)));
@@ -271,18 +271,18 @@
     SPR.objects.rock = [fromMap(ROCK_MAP, ROCK_PAL)];
   }
 
-  // ---------------------------------------------------------------- batiments
+  // ---------------------------------------------------------------- bâtiments
 
   function buildBuildings() {
-    // Ferme : champ de ble + cloture + cabanette
+    // Ferme : champ de blé + clôture + petite cabane
     let { c, g } = mkCanvas(16, 20);
     rect(g, 0, 0, 16, 16, '#58a14e');
     const r = mulberry32(42);
     for (let i = 0; i < 12; i++) px(g, (r() * 16) | 0, (r() * 16) | 0, '#4a8f43');
-    // cloture
+    // clôture
     for (let x = 0; x < 16; x += 5) rect(g, x, 2, 1, 4, '#8a5a33');
     rect(g, 0, 3, 16, 1, '#8a5a33');
-    // terre labouree
+    // terre labourée
     rect(g, 1, 7, 14, 12, '#8a6a3f');
     rect(g, 1, 7, 14, 1, '#6f5430');
     for (let ry = 0; ry < 4; ry++) {
@@ -292,7 +292,7 @@
         px(g, x + 1, y + 1, '#7fae44');
       }
     }
-    // cabanette
+    // petite cabane
     rect(g, 10, 3, 5, 7, '#3a2c1a');
     rect(g, 11, 4, 3, 5, '#a5713d');
     rect(g, 12, 6, 1, 2, '#54381f');
@@ -324,7 +324,7 @@
       '..oooooooooooo..'
     ], housePal);
 
-    // Scierie (camp debucheron) : cabane en rondins + pile de rondins
+    // Scierie (camp de bûcheron) : cabane en rondins + pile de rondins
     const lumberPal = { o: '#3a2c1a', l: '#8a5a33', L: '#a5713d', d: '#6b4426', r: '#5a4632', s: '#caa26a', h: '#a06a3a' };
     SPR.buildings.lumber = fromMap([
       '....oooooo......',
@@ -344,7 +344,7 @@
       '.......oddddo...'
     ], lumberPal);
 
-    // Carriere : fosse de pierre + blocs tailles + pioche
+    // Carrière : fosse de pierre + blocs taillés + pioche
     const quarryPal = { o: '#3a3f4a', S: '#b8bec6', s: '#9aa0a8', d: '#6f7580', w: '#a5713d', t: '#6b4a2b' };
     SPR.buildings.quarry = fromMap([
       '................',
@@ -363,7 +363,7 @@
       '.....ttt........'
     ], quarryPal);
 
-    // Caserne : mur de pierre + toit ardoise + banniere
+    // Caserne : mur de pierre + toit ardoise + bannière
     let bc = mkCanvas(16, 22);
     rect(bc.g, 0, 8, 16, 14, '#9aa0a8');
     for (let y = 10; y < 22; y += 3) rect(bc.g, 0, y, 16, 1, '#7e848c');
@@ -387,7 +387,7 @@
     px(bc.g, 12, 11, '#e8c84a');
     SPR.buildings.barracks = bc.c;
 
-    // Donjon : grande forteresse procedurale 32x40
+    // Donjon : grande forteresse procédurale 32x40
     const kcc = mkCanvas(32, 40);
     const k = kcc.g;
     const S = '#9aa0a8', SL = '#b8bec6', SD = '#7e848c', O = '#3a3f4a';
@@ -572,7 +572,7 @@
     ];
   }
 
-  // ---------------------------------------------------------------- icones
+  // ---------------------------------------------------------------- icônes
 
   function buildIcons() {
     const food = [
@@ -664,7 +664,7 @@
     SPR.icons.sword = fromMap(sword, pals.sword);
     SPR.icons.crown = fromMap(crown, pals.crown);
 
-    // logo couronne pour l'ecran titre
+    // logo couronne pour l'écran titre
     const { c, g } = mkCanvas(48, 32);
     rect(g, 8, 18, 32, 10, '#e8c84a');
     rect(g, 8, 18, 32, 2, '#f6df8a');
