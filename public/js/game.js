@@ -1,8 +1,8 @@
 'use strict';
 
 /*
- * Moteur client : rendu pixel art top-down, camera, interactions de
- * construction, villageois et soldats cosmetiques, armees en marche,
+ * Moteur client : rendu pixel art top-down, caméra, interactions de
+ * construction, villageois et soldats cosmétiques, armées en marche,
  * batailles, minimap et synchronisation avec le serveur.
  */
 (function () {
@@ -15,14 +15,14 @@
 
   const now = () => performance.now();
 
-  // ------------------------------------------------------------ etat
+  // ------------------------------------------------------------ état
 
   const state = {
     connected: false,
     selfId: null,
     world: null,            // {w, h, tiles, objects}
-    kingdoms: new Map(),    // id -> etat public
-    me: null,               // etat prive du joueur
+    kingdoms: new Map(),    // id -> état public
+    me: null,               // état privé du joueur
     defs: null,
     soldierCost: null,
     colors: [],
@@ -116,7 +116,7 @@
     state.lastCastle = keyOf(state.me.castle.x, state.me.castle.y);
     state.connected = true;
     RLUI.toast('Bienvenue au royaume ' + state.me.name + ' !', false);
-    // application immediate de l'etat courant
+    // application immédiate de l'état courant
     applyState({ you: m.you, kingdoms: m.kingdoms, events: m.events });
   }
 
@@ -138,7 +138,7 @@
       RLUI.showDeath(false);
       centerOnCastle();
     }
-    // recentrage apres recolonisation (le chateau a bouge)
+    // recentrage après recolonisation (le château a bougé)
     if (state.me && state.me.alive) {
       const ck = keyOf(state.me.castle.x, state.me.castle.y);
       if (ck !== state.lastCastle) {
@@ -156,7 +156,7 @@
     }
   }
 
-  // ------------------------------------------------------------ messages reseau
+  // ------------------------------------------------------------ messages réseau
 
   RLnet.onMessage = (m) => {
     switch (m.type) {
@@ -168,7 +168,7 @@
   };
 
   RLnet.onOpen = () => {
-    // reprise automatique d'une session sauvegardee
+    // reprise automatique d'une session sauvegardée
     let sess = null;
     try { sess = JSON.parse(localStorage.getItem('royaltylord.session')); } catch (e) { /* ignore */ }
     if (sess && sess.kingdomId && sess.secret) {
@@ -182,7 +182,7 @@
     if (state.connected) RLUI.showNetError();
   };
 
-  // ------------------------------------------------------------ ecrans
+  // ------------------------------------------------------------ écrans
 
   function bindUi() {
     RLUI.paintIcons();
@@ -292,7 +292,7 @@
         const y = ty + dy2;
         if (x < 0 || y < 0 || x >= state.world.w || y >= state.world.h) return false;
         const t = state.world.tiles[y * state.world.w + x];
-        if (t < 3) return false;                    // ocean / eau / plage
+        if (t < 3) return false;                    // océan / eau / plage
         if (state.objectsOcc.has(keyOf(x, y))) return false;
         if (state.buildingsOcc.has(keyOf(x, y))) return false;
       }
@@ -300,7 +300,7 @@
     return true;
   }
 
-  // ------------------------------------------------------------ camera
+  // ------------------------------------------------------------ caméra
 
   function updateCamera(dt) {
     const sp = 420 * dt / state.zoom;
@@ -350,7 +350,7 @@
           img = arr[(tx * 7 + ty * 13) % arr.length];
         }
         ctx.drawImage(img, tx * TILE, ty * TILE);
-        // ecume sur les bords de l'eau
+        // écume sur les bords de l'eau
         if (type === 1) {
           ctx.fillStyle = '#c8e4f5';
           if (ty > 0 && state.world.tiles[(ty - 1) * state.world.w + tx] >= 2) ctx.fillRect(tx * TILE, ty * TILE, TILE, 2);
@@ -414,7 +414,7 @@
     // objets naturels visibles
     for (const o of state.world.objects) {
       if (o.x < vis.x0 - 2 || o.x > vis.x1 + 2 || o.y < vis.y0 - 2 || o.y > vis.y1 + 2) continue;
-      if (state.buildingsOcc.has(keyOf(o.x, o.y))) continue;  // masque par un batiment
+      if (state.buildingsOcc.has(keyOf(o.x, o.y))) continue;  // masqué par un bâtiment
       list.push({
         y: (o.y + 1) * TILE,
         draw: () => {
@@ -429,7 +429,7 @@
       });
     }
 
-    // batiments et drapeaux
+    // bâtiments et drapeaux
     for (const k of state.kingdoms.values()) {
       if (!k.alive) continue;
       for (const b of k.buildings) {
@@ -456,7 +456,7 @@
       }
     }
 
-    // villageois, soldats et roi cosmetiques
+    // villageois, soldats et roi cosmétiques
     for (const k of state.kingdoms.values()) {
       if (!k.alive) continue;
       const people = RLSPR.people(k.color);
@@ -502,7 +502,7 @@
       });
     }
 
-    // armees en marche
+    // armées en marche
     for (const k of state.kingdoms.values()) {
       if (!k.army || !k.alive) continue;
       const army = k.army;
@@ -549,7 +549,7 @@
 
   function drawOverlays(t) {
     const S = SPR();
-    // noms des royaumes + barre de vie des chateaux
+    // noms des royaumes + barre de vie des châteaux
     ctx.font = '8px "Press Start 2P", monospace';
     ctx.textAlign = 'center';
     for (const k of state.kingdoms.values()) {
@@ -563,7 +563,7 @@
       ctx.strokeText(label, bx, topY - 14);
       ctx.fillStyle = state.me && k.id === state.me.id ? '#ffe08a' : '#ffffff';
       ctx.fillText(label, bx, topY - 14);
-      // barre de vie si endommage
+      // barre de vie si endommagé
       if (k.castleHp < k.castleMaxHp) {
         const wpx = 28;
         const bx0 = bx - wpx / 2;
@@ -577,7 +577,7 @@
         ctx.fillRect(bx0, by0, wpx * pct, 3);
       }
     }
-    // fantome de construction
+    // fantôme de construction
     if (state.selBuild && state.hover.x >= 0 && state.me && state.me.alive) {
       const d = state.defs[state.selBuild];
       const ok = canBuildAt(state.selBuild, state.hover.x, state.hover.y);
@@ -679,7 +679,7 @@
     requestAnimationFrame(loop);
   }
 
-  // ------------------------------------------------------------ demarrage
+  // ------------------------------------------------------------ démarrage
 
   RLSPR.build();
   bindUi();

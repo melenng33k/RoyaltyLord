@@ -2,7 +2,7 @@
 
 /*
  * Interface utilisateur : barre de ressources, barre de construction,
- * panneau de guerre, journal des evenements, toasts, ecrans titre/mort.
+ * panneau de guerre, journal des événements, toasts, écrans titre/mort.
  */
 (function () {
 
@@ -20,7 +20,7 @@
     mySoldiers: 0
   };
 
-  // ---------------------------------------------------------- icones ressources
+  // ---------------------------------------------------------- icônes ressources
 
   function paintIcons() {
     document.querySelectorAll('canvas.res-icon').forEach((cv) => {
@@ -30,7 +30,7 @@
     });
   }
 
-  // ---------------------------------------------------------- etat general
+  // ---------------------------------------------------------- état général
 
   function showHud(show) {
     el('hud').hidden = !show;
@@ -74,7 +74,7 @@
     el('res-crowns').querySelector('b').textContent = you.crowns;
     UI.mySoldiers = you.soldiers;
 
-    // boutons de construction : grises si trop cher
+    // boutons de construction : grisés si trop cher
     document.querySelectorAll('.build-btn').forEach((b) => {
       const type = b.getAttribute('data-type');
       const def = UI.defs[type];
@@ -171,7 +171,7 @@
     const wrap = el('war-targets');
     const me = kingdoms.find((k) => k.id === myId);
     const others = kingdoms.filter((k) => k.id !== myId && k.alive);
-    // conserve la selection si toujours valide
+    // conserve la sélection si toujours valide
     if (UI.warTarget && (!me || me.army)) UI.warTarget = null;
     if (UI.warTarget && !others.some((k) => k.id === UI.warTarget)) UI.warTarget = null;
 
@@ -254,7 +254,7 @@
       li.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ' ' + ev.msg;
       list.appendChild(li);
     }
-    // toasts pour les evenements majeurs nouveaux
+    // toasts pour les événements majeurs nouveaux
     for (const ev of events) {
       if (ev.t <= lastEventTime) continue;
       if (ev.major) toast(ev.msg, true);
@@ -279,7 +279,7 @@
   }
 
   function showNetError() {
-    toast('Connexion perdue, reconnection...', false);
+    toast('Connexion perdue, reconnexion...', false);
   }
 
   // ---------------------------------------------------------- logo
