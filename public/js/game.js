@@ -1,0 +1,689 @@
+'use strict';
+
+/*
+ * Moteur client : rendu pixel art top-down, camera, interactions de
+ * construction, villageois et soldats cosmetiques, armees en marche,
+ * batailles, minimap et synchronisation avec le serveur.
+ */
+(function () {
+
+  const TILE = 16;
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const mini = document.getElementById('minimap');
+  const miniCtx = mini.getContext('2d');
+
+  const now = () => performance.now();
+
+  // ------------------------------------------------------------ etat
+
+  const state = {
+    connected: false,
+    selfId: null,
+    world: null,            // {w, h, tiles, objects}
+    kingdoms: new Map(),    // id -> etat public
+    me: null,               // etat prive du joueur
+    defs: null,
+    soldierCost: null,
+    colors: [],
+    events: [],
+    camera: { x: 0, y: 0 },
+    zoom: 2.5,
+    selBuild: null,
+    hover: { x: -1, y: -1 },
+    time: 0,
+    buildingsOcc: new Map(),   // "x,y" -> true
+    objectsOcc: new Map(),     // "x,y" -> true
+    keys: new Set(),
+    armyLerp: new Map(),       // id du royaume -> {x, y}
+    lastCastle: '',
+    dead: false,
+    miniTerrain: null
+  };
+
+  const SPR = () => window.RLSPR.sprites;
+
+  // ------------------------------------------------------------ utilitaires
+
+  function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    ctx.imageSmoothingEnabled = false;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function keyOf(x, y) { return x + ',' + y; }
+
+  function rebuildOccupancy() {
+    state.buildingsOcc.clear();
+    for (const k of state.kingdoms.values()) {
+      if (!k.alive) continue;
+      for (const b of k.buildings) {
+        const d = state.defs[b.type];
+        if (!d) continue;
+        for (let dy = 0; dy < d.h; dy++) {
+          for (let dx = 0; dx < d.w; dx++) {
+            state.buildingsOcc.set(keyOf(b.x + dx, b.y + dy), true);
+          }
+        }
+      }
+    }
+  }
+
+  function centerOnCastle() {
+    if (state.me && state.world) {
+      state.camera.x = (state.me.castle.x + 1) * TILE;
+      state.camera.y = (state.me.castle.y + 1) * TILE;
+    }
+  }
+
+  // ------------------------------------------------------------ protocole
+
+  function saveSession(you) {
+    try {
+      localStorage.setItem('royaltylord.session', JSON.stringify({ kingdomId: you.id, secret: you.secret }));
+    } catch (e) { /* ignore */ }
+  }
+
+  function handleWelcome(m) {
+    state.world = {
+      w: m.world.w,
+      h: m.world.h,
+      tiles: m.world.tiles,
+      objects: m.world.objects
+    };
+    state.objectsOcc.clear();
+    for (const o of state.world.objects) state.objectsOcc.set(keyOf(o.x, o.y), true);
+    state.defs = m.defs;
+    state.soldierCost = m.soldierCost;
+    state.colors = m.colors;
+    state.kingdoms.clear();
+    for (const k of m.kingdoms) state.kingdoms.set(k.id, k);
+    state.me = m.you;
+    state.selfId = m.you.id;
+    rebuildOccupancy();
+    buildMinimapTerrain();
+    RLUI.defs = state.defs;
+    RLUI.soldierCost = state.soldierCost;
+    RLUI.buildToolbar(state.defs);
+    RLUI.showTitle(false);
+    RLUI.showHud(true);
+    RLUI.showDeath(false);
+    state.dead = false;
+    saveSession(state.me);
+    centerOnCastle();
+    state.lastCastle = keyOf(state.me.castle.x, state.me.castle.y);
+    state.connected = true;
+    RLUI.toast('Bienvenue au royaume ' + state.me.name + ' !', false);
+    // application immediate de l'etat courant
+    applyState({ you: m.you, kingdoms: m.kingdoms, events: m.events });
+  }
+
+  function applyState(m) {
+    if (!state.connected) return;
+    if (m.you) state.me = m.you;
+    state.kingdoms.clear();
+    for (const k of m.kingdoms) state.kingdoms.set(k.id, k);
+    rebuildOccupancy();
+    RLUI.updateTopbar(state.me);
+    RLUI.updateWarPanel(Array.from(state.kingdoms.values()), state.selfId);
+    if (m.events) RLUI.renderEvents(m.events);
+    // mort / renaissance
+    if (state.me && !state.me.alive && !state.dead) {
+      state.dead = true;
+      RLUI.showDeath(true);
+    } else if (state.me && state.me.alive && state.dead) {
+      state.dead = false;
+      RLUI.showDeath(false);
+      centerOnCastle();
+    }
+    // recentrage apres recolonisation (le chateau a bouge)
+    if (state.me && state.me.alive) {
+      const ck = keyOf(state.me.castle.x, state.me.castle.y);
+      if (ck !== state.lastCastle) {
+        state.lastCastle = ck;
+        centerOnCastle();
+      }
+    }
+  }
+
+  function handleError(m) {
+    if (!state.connected) {
+      RLUI.titleError(m.msg);
+    } else {
+      RLUI.toast(m.msg, false);
+    }
+  }
+
+  // ------------------------------------------------------------ messages reseau
+
+  RLnet.onMessage = (m) => {
+    switch (m.type) {
+      case 'welcome': handleWelcome(m); break;
+      case 'state': applyState(m); break;
+      case 'error': handleError(m); break;
+      default: break;
+    }
+  };
+
+  RLnet.onOpen = () => {
+    // reprise automatique d'une session sauvegardee
+    let sess = null;
+    try { sess = JSON.parse(localStorage.getItem('royaltylord.session')); } catch (e) { /* ignore */ }
+    if (sess && sess.kingdomId && sess.secret) {
+      RLnet.send({ type: 'join', kingdomId: sess.kingdomId, secret: sess.secret });
+    } else {
+      RLUI.showTitle(true);
+    }
+  };
+
+  RLnet.onClose = () => {
+    if (state.connected) RLUI.showNetError();
+  };
+
+  // ------------------------------------------------------------ ecrans
+
+  function bindUi() {
+    RLUI.paintIcons();
+    RLUI.drawLogo();
+    RLUI.bindWarButtons();
+
+    const input = document.getElementById('player-name');
+    const found = document.getElementById('btn-found');
+    const resume = document.getElementById('btn-resume');
+
+    found.addEventListener('click', () => {
+      const name = (input.value || '').trim() || 'Royaume sans nom';
+      if (!RLnet.send({ type: 'join', name })) RLUI.titleError('Connexion au serveur en cours...');
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') found.click();
+    });
+
+    let hasSession = false;
+    try { hasSession = !!localStorage.getItem('royaltylord.session'); } catch (e) { /* ignore */ }
+    if (hasSession) {
+      resume.hidden = false;
+      resume.addEventListener('click', () => {
+        try {
+          const sess = JSON.parse(localStorage.getItem('royaltylord.session'));
+          if (sess) RLnet.send({ type: 'join', kingdomId: sess.kingdomId, secret: sess.secret });
+        } catch (e) { /* ignore */ }
+      });
+    }
+
+    RLUI.onBuildSelected = (type) => { state.selBuild = type; };
+    RLUI.onAttack = (targetId, units) => RLnet.send({ type: 'attack', target: targetId, units });
+    RLUI.onRecruit = () => RLnet.send({ type: 'recruit' });
+    RLUI.onRecolonize = () => RLnet.send({ type: 'recolonize' });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') RLUI.cancelBuild();
+      state.keys.add(e.code);
+      if (e.code === 'Space' && state.me) {
+        e.preventDefault();
+        centerOnCastle();
+      }
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+    });
+    window.addEventListener('keyup', (e) => state.keys.delete(e.code));
+
+    canvas.addEventListener('mousemove', (e) => {
+      state.mouse = { x: e.clientX, y: e.clientY };
+      updateHover();
+    });
+    canvas.addEventListener('mouseleave', () => { state.hover = { x: -1, y: -1 }; });
+    canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      RLUI.cancelBuild();
+    });
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      zoomAt(e.clientX, e.clientY, e.deltaY > 0 ? 1 / 1.15 : 1.15);
+    }, { passive: false });
+    canvas.addEventListener('click', (e) => {
+      if (!state.connected) return;
+      if (state.selBuild && state.hover.x >= 0) {
+        const bx = state.hover.x;
+        const by = state.hover.y;
+        if (canBuildAt(state.selBuild, bx, by)) {
+          RLnet.send({ type: 'build', building: state.selBuild, x: bx, y: by });
+        } else {
+          RLUI.toast('Impossible de construire ici.', false);
+        }
+      }
+    });
+  }
+
+  function updateHover() {
+    if (!state.world) { state.hover = { x: -1, y: -1 }; return; }
+    const wx = state.camera.x + (state.mouse ? state.mouse.x - canvas.width / 2 : 0) / state.zoom;
+    const wy = state.camera.y + (state.mouse ? state.mouse.y - canvas.height / 2 : 0) / state.zoom;
+    state.hover = { x: Math.floor(wx / TILE), y: Math.floor(wy / TILE) };
+  }
+
+  function zoomAt(mx, my, factor) {
+    const viewW = canvas.width / state.zoom;
+    const viewH = canvas.height / state.zoom;
+    const wx = state.camera.x - viewW / 2 + mx / state.zoom;
+    const wy = state.camera.y - viewH / 2 + my / state.zoom;
+    const newZoom = Math.max(1.5, Math.min(4, state.zoom * factor));
+    if (newZoom === state.zoom) return;
+    state.zoom = newZoom;
+    state.camera.x = wx - mx / newZoom + canvas.width / (2 * newZoom);
+    state.camera.y = wy - my / newZoom + canvas.height / (2 * newZoom);
+  }
+
+  // ------------------------------------------------------------ placement
+
+  function canBuildAt(type, tx, ty) {
+    const d = state.defs[type];
+    if (!d || type === 'castle') return false;
+    if (!state.me || !state.me.alive) return false;
+    if (!Number.isInteger(tx) || !Number.isInteger(ty)) return false;
+    if (tx < 1 || ty < 1 || tx + d.w > state.world.w - 1 || ty + d.h > state.world.h - 1) return false;
+    const cx = state.me.castle.x + 0.5;
+    const cy = state.me.castle.y + 0.5;
+    if (Math.hypot(tx + d.w / 2 - 0.5 - cx, ty + d.h / 2 - 0.5 - cy) > 6.5) return false;
+    for (let dy2 = 0; dy2 < d.h; dy2++) {
+      for (let dx2 = 0; dx2 < d.w; dx2++) {
+        const x = tx + dx2;
+        const y = ty + dy2;
+        if (x < 0 || y < 0 || x >= state.world.w || y >= state.world.h) return false;
+        const t = state.world.tiles[y * state.world.w + x];
+        if (t < 3) return false;                    // ocean / eau / plage
+        if (state.objectsOcc.has(keyOf(x, y))) return false;
+        if (state.buildingsOcc.has(keyOf(x, y))) return false;
+      }
+    }
+    return true;
+  }
+
+  // ------------------------------------------------------------ camera
+
+  function updateCamera(dt) {
+    const sp = 420 * dt / state.zoom;
+    let dx = 0;
+    let dy = 0;
+    if (state.keys.has('KeyW') || state.keys.has('ArrowUp')) dy -= 1;
+    if (state.keys.has('KeyS') || state.keys.has('ArrowDown')) dy += 1;
+    if (state.keys.has('KeyA') || state.keys.has('ArrowLeft')) dx -= 1;
+    if (state.keys.has('KeyD') || state.keys.has('ArrowRight')) dx += 1;
+    if (dx || dy) {
+      state.camera.x += dx * sp * state.zoom;
+      state.camera.y += dy * sp * state.zoom;
+    }
+    if (!state.world) return;
+    const viewW = canvas.width / state.zoom;
+    const viewH = canvas.height / state.zoom;
+    const mapW = state.world.w * TILE;
+    const mapH = state.world.h * TILE;
+    if (mapW > viewW) state.camera.x = Math.max(viewW / 2, Math.min(mapW - viewW / 2, state.camera.x));
+    else state.camera.x = mapW / 2;
+    if (mapH > viewH) state.camera.y = Math.max(viewH / 2, Math.min(mapH - viewH / 2, state.camera.y));
+    else state.camera.y = mapH / 2;
+  }
+
+  // ------------------------------------------------------------ rendu
+
+  function drawTerrain(t) {
+    const viewW = canvas.width / state.zoom;
+    const viewH = canvas.height / state.zoom;
+    const camX = state.camera.x - viewW / 2;
+    const camY = state.camera.y - viewH / 2;
+    const x0 = Math.max(0, Math.floor(camX / TILE));
+    const y0 = Math.max(0, Math.floor(camY / TILE));
+    const x1 = Math.min(state.world.w - 1, Math.ceil((camX + viewW) / TILE));
+    const y1 = Math.min(state.world.h - 1, Math.ceil((camY + viewH) / TILE));
+    const waterFrame = Math.floor(t / 650) % 2;
+    const S = SPR();
+
+    for (let ty = y0; ty <= y1; ty++) {
+      for (let tx = x0; tx <= x1; tx++) {
+        const type = state.world.tiles[ty * state.world.w + tx];
+        let img;
+        if (type === 0) img = S.tiles[0][waterFrame];
+        else if (type === 1) img = S.water[waterFrame];
+        else {
+          const arr = S.tiles[type];
+          img = arr[(tx * 7 + ty * 13) % arr.length];
+        }
+        ctx.drawImage(img, tx * TILE, ty * TILE);
+        // ecume sur les bords de l'eau
+        if (type === 1) {
+          ctx.fillStyle = '#c8e4f5';
+          if (ty > 0 && state.world.tiles[(ty - 1) * state.world.w + tx] >= 2) ctx.fillRect(tx * TILE, ty * TILE, TILE, 2);
+          if (ty < state.world.h - 1 && state.world.tiles[(ty + 1) * state.world.w + tx] >= 2) ctx.fillRect(tx * TILE, (ty + 1) * TILE - 2, TILE, 2);
+          if (tx > 0 && state.world.tiles[ty * state.world.w + tx - 1] >= 2) ctx.fillRect(tx * TILE, ty * TILE, 2, TILE);
+          if (tx < state.world.w - 1 && state.world.tiles[ty * state.world.w + tx + 1] >= 2) ctx.fillRect((tx + 1) * TILE - 2, ty * TILE, 2, TILE);
+        }
+      }
+    }
+    return { x0, y0, x1, y1 };
+  }
+
+  function drawTerritories() {
+    for (const k of state.kingdoms.values()) {
+      if (!k.alive) continue;
+      const cx = (k.castle.x + 1) * TILE;
+      const cy = (k.castle.y + 1) * TILE;
+      const r = 6.5 * TILE;
+      const isMe = state.me && k.id === state.me.id;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fillStyle = k.color;
+      ctx.globalAlpha = isMe ? 0.10 : 0.06;
+      ctx.fill();
+      ctx.globalAlpha = isMe ? 0.75 : 0.35;
+      ctx.strokeStyle = k.color;
+      ctx.lineWidth = 2 / state.zoom * 2;
+      ctx.setLineDash([8, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function drawShadow(cx, cy, rx, ry) {
+    ctx.fillStyle = 'rgba(20, 30, 16, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  function drawPersonAt(spr, wx, wy, flip) {
+    drawShadow(wx, wy - 1, 3.6, 1.6);
+    if (flip) {
+      ctx.save();
+      ctx.translate(wx + 8, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(spr, -8, wy - 15);
+      ctx.restore();
+    } else {
+      ctx.drawImage(spr, wx - 8, wy - 15);
+    }
+  }
+
+  function drawEntities(t, vis) {
+    const list = [];
+    const S = SPR();
+    const windFrame = Math.floor(t / 900) % 2;
+    const walkFrame = Math.floor(t / 250) % 2;
+
+    // objets naturels visibles
+    for (const o of state.world.objects) {
+      if (o.x < vis.x0 - 2 || o.x > vis.x1 + 2 || o.y < vis.y0 - 2 || o.y > vis.y1 + 2) continue;
+      if (state.buildingsOcc.has(keyOf(o.x, o.y))) continue;  // masque par un batiment
+      list.push({
+        y: (o.y + 1) * TILE,
+        draw: () => {
+          let spr;
+          if (o.t === 1) spr = S.objects.tree[windFrame];
+          else if (o.t === 2) spr = S.objects.pine[windFrame];
+          else spr = S.objects.rock[0];
+          const h = spr.height;
+          if (o.t !== 3) drawShadow(o.x * TILE + 8, (o.y + 1) * TILE - 2, 6, 2.4);
+          ctx.drawImage(spr, o.x * TILE, (o.y + 1) * TILE - h);
+        }
+      });
+    }
+
+    // batiments et drapeaux
+    for (const k of state.kingdoms.values()) {
+      if (!k.alive) continue;
+      for (const b of k.buildings) {
+        const d = state.defs[b.type];
+        if (!d) continue;
+        if (b.x < vis.x0 - 3 || b.x > vis.x1 + 3 || b.y < vis.y0 - 3 || b.y > vis.y1 + 3) continue;
+        list.push({
+          y: (b.y + d.h) * TILE,
+          draw: () => {
+            if (b.type === 'castle') {
+              drawShadow((b.x + 1) * TILE, (b.y + 2) * TILE - 2, 13, 3.4);
+              const spr = SPR().buildings.castle;
+              ctx.drawImage(spr, b.x * TILE, (b.y + 2) * TILE - spr.height);
+              // drapeau aux couleurs du royaume
+              const flag = RLSPR.flag(k.color);
+              ctx.drawImage(flag, b.x * TILE + 12, (b.y + 2) * TILE - spr.height - 8 + Math.round(Math.sin(t / 300) * 1));
+            } else {
+              const spr = SPR().buildings[b.type];
+              drawShadow(b.x * TILE + 8, (b.y + 1) * TILE - 1, 7, 2.6);
+              ctx.drawImage(spr, b.x * TILE, (b.y + 1) * TILE - spr.height);
+            }
+          }
+        });
+      }
+    }
+
+    // villageois, soldats et roi cosmetiques
+    for (const k of state.kingdoms.values()) {
+      if (!k.alive) continue;
+      const people = RLSPR.people(k.color);
+      const cx = (k.castle.x + 1) * TILE;
+      const cy = (k.castle.y + 1) * TILE;
+      const rng = RLSPR.mulberry32(k.id * 7919);
+      const nv = Math.min(k.pop, 8);
+      for (let i = 0; i < nv; i++) {
+        const ang = rng() * Math.PI * 2;
+        const rad = 18 + rng() * 30;
+        const speed = 0.25 + rng() * 0.3;
+        const phase = rng() * Math.PI * 2;
+        const px2 = cx + Math.cos(t * speed + phase) * rad;
+        const py2 = cy + Math.sin(t * speed + phase) * rad * 0.6;
+        const frame = Math.floor(t / 250 + i) % 2;
+        const flip = Math.cos(t * speed + phase) < 0;
+        list.push({
+          y: py2,
+          draw: () => drawPersonAt(people.villager[frame], px2, py2, flip)
+        });
+      }
+      const ns = Math.min(k.soldiers, 6);
+      for (let i = 0; i < ns; i++) {
+        const ang = rng() * Math.PI * 2;
+        const rad = 12 + rng() * 16;
+        const speed = 0.5 + rng() * 0.2;
+        const phase = rng() * Math.PI * 2;
+        const px2 = cx + Math.cos(t * speed + phase) * rad;
+        const py2 = cy + Math.sin(t * speed + phase) * rad * 0.5 + 6;
+        const frame = Math.floor(t / 200 + i) % 2;
+        const flip = Math.cos(t * speed + phase) < 0;
+        list.push({
+          y: py2,
+          draw: () => drawPersonAt(people.soldier[frame], px2, py2, flip)
+        });
+      }
+      // le roi devant son donjon
+      const kx = cx + 2;
+      const ky = cy + 22;
+      list.push({
+        y: ky,
+        draw: () => drawPersonAt(people.king[Math.floor(t / 400) % 2], kx, ky, false)
+      });
+    }
+
+    // armees en marche
+    for (const k of state.kingdoms.values()) {
+      if (!k.army || !k.alive) continue;
+      const army = k.army;
+      let lp = state.armyLerp.get(k.id);
+      if (!lp) { lp = { x: army.x, y: army.y }; state.armyLerp.set(k.id, lp); }
+      lp.x += (army.x - lp.x) * Math.min(1, 0.12);
+      lp.y += (army.y - lp.y) * Math.min(1, 0.12);
+      const ax = (lp.x + 0.5) * TILE;
+      const ay = (lp.y + 0.5) * TILE;
+      const target = state.kingdoms.get(army.targetId);
+      const flip = target ? target.castle.x < k.castle.x : false;
+      if (army.phase === 'battle') {
+        const bx = target ? (target.castle.x + 1) * TILE : ax;
+        const by = target ? (target.castle.y + 2) * TILE - 10 : ay;
+        list.push({
+          y: by,
+          draw: () => {
+            const f = Math.floor(t / 160) % 2;
+            ctx.drawImage(SPR().battle[f], bx - 7, by - 7);
+            ctx.fillStyle = '#ffe08a';
+            for (let s = 0; s < 3; s++) {
+              ctx.fillRect(bx - 10 + Math.random() * 20, by - 24 + Math.random() * 14, 2, 2);
+            }
+          }
+        });
+      } else {
+        const people = RLSPR.people(k.color);
+        const n = Math.min(army.units, 8);
+        for (let i = 0; i < n; i++) {
+          const ox = (i % 4) * 9 - 13;
+          const oy = Math.floor(i / 4) * 8 - 6;
+          const frame = Math.floor(t / 200 + i * 0.7) % 2;
+          list.push({
+            y: ay + oy,
+            draw: () => drawPersonAt(people.soldier[frame], ax + ox, ay + oy, flip)
+          });
+        }
+      }
+    }
+
+    list.sort((a, b) => a.y - b.y);
+    for (const d of list) d.draw();
+  }
+
+  function drawOverlays(t) {
+    const S = SPR();
+    // noms des royaumes + barre de vie des chateaux
+    ctx.font = '8px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    for (const k of state.kingdoms.values()) {
+      if (!k.alive) continue;
+      const bx = (k.castle.x + 1) * TILE;
+      const topY = (k.castle.y + 2) * TILE - SPR().buildings.castle.height;
+      // nom
+      const label = k.name;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(10,8,6,0.85)';
+      ctx.strokeText(label, bx, topY - 14);
+      ctx.fillStyle = state.me && k.id === state.me.id ? '#ffe08a' : '#ffffff';
+      ctx.fillText(label, bx, topY - 14);
+      // barre de vie si endommage
+      if (k.castleHp < k.castleMaxHp) {
+        const wpx = 28;
+        const bx0 = bx - wpx / 2;
+        const by0 = topY - 10;
+        ctx.fillStyle = 'rgba(20,16,12,0.8)';
+        ctx.fillRect(bx0 - 1, by0 - 1, wpx + 2, 5);
+        ctx.fillStyle = '#3c2a1e';
+        ctx.fillRect(bx0, by0, wpx, 3);
+        const pct = Math.max(0, k.castleHp / k.castleMaxHp);
+        ctx.fillStyle = pct > 0.5 ? '#3cb54a' : pct > 0.25 ? '#e2a53c' : '#e2453c';
+        ctx.fillRect(bx0, by0, wpx * pct, 3);
+      }
+    }
+    // fantome de construction
+    if (state.selBuild && state.hover.x >= 0 && state.me && state.me.alive) {
+      const d = state.defs[state.selBuild];
+      const ok = canBuildAt(state.selBuild, state.hover.x, state.hover.y);
+      for (let dy2 = 0; dy2 < d.h; dy2++) {
+        for (let dx2 = 0; dx2 < d.w; dx2++) {
+          ctx.fillStyle = ok ? 'rgba(80, 220, 80, 0.35)' : 'rgba(230, 60, 50, 0.4)';
+          ctx.fillRect((state.hover.x + dx2) * TILE, (state.hover.y + dy2) * TILE, TILE, TILE);
+        }
+      }
+      const spr = S.buildings[state.selBuild];
+      ctx.globalAlpha = 0.75;
+      ctx.drawImage(spr, state.hover.x * TILE, (state.hover.y + d.h) * TILE - spr.height);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(d.name, state.hover.x * TILE + d.w * 8, (state.hover.y + d.h) * TILE - spr.height - 6);
+    }
+    ctx.textAlign = 'left';
+  }
+
+  // ------------------------------------------------------------ minimap
+
+  const MINI_COLORS = ['#1e4f8f', '#3f78c8', '#dcc37f', '#58a14e', '#3e7d3a', '#c4a163'];
+
+  function buildMinimapTerrain() {
+    const c = document.createElement('canvas');
+    c.width = state.world.w;
+    c.height = state.world.h;
+    const g = c.getContext('2d');
+    for (let y = 0; y < state.world.h; y++) {
+      for (let x = 0; x < state.world.w; x++) {
+        g.fillStyle = MINI_COLORS[state.world.tiles[y * state.world.w + x]];
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+    state.miniTerrain = c;
+  }
+
+  function drawMinimap() {
+    if (!state.miniTerrain) return;
+    miniCtx.imageSmoothingEnabled = false;
+    miniCtx.drawImage(state.miniTerrain, 0, 0, mini.width, mini.height);
+    const sx = mini.width / state.world.w;
+    const sy = mini.height / state.world.h;
+    for (const k of state.kingdoms.values()) {
+      if (!k.alive) continue;
+      miniCtx.fillStyle = k.color;
+      miniCtx.fillRect(k.castle.x * sx - 2, k.castle.y * sy - 2, 5, 5);
+      miniCtx.strokeStyle = '#241d16';
+      miniCtx.lineWidth = 1;
+      miniCtx.strokeRect(k.castle.x * sx - 2, k.castle.y * sy - 2, 5, 5);
+      if (k.army) {
+        miniCtx.fillStyle = '#ffffff';
+        miniCtx.fillRect(k.army.x * sx - 1, k.army.y * sy - 1, 3, 3);
+      }
+    }
+    // rectangle de vue
+    const viewW = canvas.width / state.zoom;
+    const viewH = canvas.height / state.zoom;
+    miniCtx.strokeStyle = 'rgba(255,255,255,0.8)';
+    miniCtx.lineWidth = 1;
+    miniCtx.strokeRect(
+      (state.camera.x - viewW / 2) / TILE * sx,
+      (state.camera.y - viewH / 2) / TILE * sy,
+      viewW / TILE * sx,
+      viewH / TILE * sy
+    );
+  }
+
+  // ------------------------------------------------------------ boucle
+
+  let lastT = 0;
+
+  function loop(ms) {
+    const t = ms;
+    const dt = Math.min(0.1, (t - lastT) / 1000 || 0.016);
+    lastT = t;
+    state.time = t;
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.fillStyle = '#1a1c2c';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    if (state.connected && state.world) {
+      updateCamera(dt);
+      updateHover();
+      ctx.save();
+      ctx.scale(state.zoom, state.zoom);
+      ctx.translate(
+        -(state.camera.x - canvas.width / (2 * state.zoom)),
+        -(state.camera.y - canvas.height / (2 * state.zoom))
+      );
+      const vis = drawTerrain(t);
+      drawTerritories();
+      drawEntities(t, vis);
+      drawOverlays(t);
+      ctx.restore();
+      drawMinimap();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // ------------------------------------------------------------ demarrage
+
+  RLSPR.build();
+  bindUi();
+  RLnet.connect();
+  requestAnimationFrame(loop);
+
+})();
