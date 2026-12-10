@@ -65,7 +65,7 @@ html, body {
 .btn.selected { outline: 3px solid #f2c14e; }
 .btn:disabled { filter: grayscale(.7) brightness(.8); cursor: not-allowed; }
 
-/* ---------------- ecran titre ---------------- */
+/* ---------------- écran titre ---------------- */
 
 .overlay {
   position: fixed;
@@ -302,7 +302,7 @@ html, body {
 .toast.major { color: #ff9a80; border-color: #b03020; font-size: 23px; }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-12px); } to { opacity: 1; transform: none; } }
 
-/* scrollbars discretes */
+/* scrollbars discrètes */
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-track { background: rgba(0,0,0,.08); border-radius: 4px; }
 ::-webkit-scrollbar-thumb { background: #8a5a33; border-radius: 4px; }

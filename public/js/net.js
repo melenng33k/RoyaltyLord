@@ -1,8 +1,8 @@
 'use strict';
 
 /*
- * Client reseau : connexion WebSocket + reconnexion automatique.
- * Les messages sont des objets JSON ; le protocole est defini par
+ * Client réseau : connexion WebSocket + reconnexion automatique.
+ * Les messages sont des objets JSON ; le protocole est défini par
  * server/game.js (welcome, state, error).
  */
 (function () {
