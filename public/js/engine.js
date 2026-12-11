@@ -27,47 +27,61 @@
 
   const BUILDINGS = {
     castle: {
-      name: 'Château', w: 2, h: 2, cost: {}, hp: 600,
-      prod: { gold: 0.35 }, popCap: 8,
-      desc: 'Cœur du royaume. +0,35 or/s (impôts). +8 habitants.',
+      name: 'Château', w: 2, h: 2, cost: {}, hp: 500,
+      prod: { gold: 0.5 }, popCap: 10,
+      desc: 'Cœur du royaume. +0,5 or/s (impôts). +10 habitants.',
     },
     farm: {
-      name: 'Ferme', w: 1, h: 1, cost: { wood: 25 }, hp: 120,
-      prod: { food: 1.1 },
-      desc: '+1,1 nourriture/s.',
+      name: 'Ferme', w: 1, h: 1, cost: { wood: 20 }, hp: 120,
+      prod: { food: 1.4 },
+      desc: '+1,4 nourriture/s (selon la saison).',
     },
     lumber: {
-      name: 'Bûcheron', w: 1, h: 1, cost: { wood: 15, food: 15 }, hp: 100,
-      prod: { wood: 0.9 }, needsTrees: true,
-      desc: '+0,9 bois/s. Production x1,6 près des arbres, x0,5 sinon.',
+      name: 'Bûcheron', w: 1, h: 1, cost: { wood: 12, food: 10 }, hp: 100,
+      prod: { wood: 1.1 }, needsTrees: true,
+      desc: '+1,1 bois/s. Production x1,6 près des arbres, x0,5 sinon.',
     },
     quarry: {
-      name: 'Carrière', w: 1, h: 1, cost: { wood: 35, food: 15 }, hp: 120,
-      prod: { stone: 0.55 }, needsRocks: true,
-      desc: '+0,55 pierre/s. Production x1,6 près des rochers, x0,5 sinon.',
+      name: 'Carrière', w: 1, h: 1, cost: { wood: 25, food: 12 }, hp: 120,
+      prod: { stone: 0.7 }, needsRocks: true,
+      desc: '+0,7 pierre/s. Production x1,6 près des rochers, x0,5 sinon.',
     },
     house: {
-      name: 'Maison', w: 1, h: 1, cost: { wood: 20, stone: 10 }, hp: 90,
+      name: 'Maison', w: 1, h: 1, cost: { wood: 15, stone: 8 }, hp: 90,
       popCap: 6,
       desc: '+6 capacité de population.',
     },
     barracks: {
-      name: 'Caserne', w: 1, h: 1, cost: { wood: 50, stone: 25 }, hp: 180,
-      soldierCap: 10,
-      desc: 'Permet de recruter jusqu\'à 10 soldats (par caserne).',
+      name: 'Caserne', w: 1, h: 1, cost: { wood: 40, stone: 20 }, hp: 180,
+      soldierCap: 12,
+      desc: 'Permet de recruter jusqu\'à 12 soldats (par caserne).',
     },
   };
 
-  const SOLDIER_COST = { food: 18, gold: 6 };
-  const START_RES = { food: 120, wood: 90, stone: 40, gold: 15 };
+  const SOLDIER_COST = { food: 14, gold: 5 };
+  const START_RES = { food: 150, wood: 110, stone: 50, gold: 25 };
   const START_RES_WEAK = { food: 80, wood: 55, stone: 25, gold: 10 };
-  const START_POP = 5;
+  const START_POP = 6;
   const TERRITORY_RADIUS = 6.5;      // distance max de construction autour du château
-  const ARMY_SPEED = 1.9;            // tuiles/s à l'aller
-  const ARMY_SPEED_BACK = 2.6;       // tuiles/s au retour
-  const BATTLE_SECONDS = 8;          // durée d'une bataille
+  const ARMY_SPEED = 3.2;            // tuiles/s à l'aller
+  const ARMY_SPEED_BACK = 3.8;       // tuiles/s au retour
+  const BATTLE_SECONDS = 6;          // durée d'une bataille
   const MAX_KINGDOMS = 12;
   const MAX_EVENTS = 25;
+
+  // ------------------------------------------------------------ format de partie
+  // « Une ère » : 20 minutes, 4 saisons de 5 minutes. La domination
+  // (dernier château debout) gagne aussitôt ; sinon, au terme du
+  // chrono, le royaume au score le plus élevé l'emporte (fin de l'ère).
+
+  const GAME_SECONDS = 20 * 60;      // durée totale d'une ère
+  const SEASON_LENGTH = 5 * 60;      // durée d'une saison
+  const SEASONS = [
+    { name: 'Printemps', mult: 1.10, event: 'Le printemps revient : les récoltes reprennent (+10 %).' },
+    { name: 'Été', mult: 1.00, event: 'L\'été s\'installe : la saison des moissons.' },
+    { name: 'Automne', mult: 0.85, event: 'L\'automne arrive : les récoltes ralentissent (-15 %).' },
+    { name: 'Hiver', mult: 0.50, event: 'L\'HIVER EST LÀ : les récoltes sont divisées par deux !' },
+  ];
 
   const COLORS = [
     '#e2453c', '#3c78e2', '#3cb54a', '#e2a53c', '#9a4fe2', '#3cb5b0',
@@ -285,7 +299,10 @@
 
     let world = null;
     let owner = null;            // royaume du joueur humain
-    let victoryShown = false;
+    let paused = false;           // pause demandée par le joueur (solo)
+    let over = false;             // partie terminée
+    let overInfo = null;          // { reason, winnerId, winnerName, winnerColor, standings }
+    let seasonIdx = 0;            // saison courante (index dans SEASONS)
     let tickCount = 0;
     let nextId = 1;
     let nextBuildingId = 1;
@@ -342,7 +359,7 @@
         alive: true,
         res: Object.assign({}, START_RES),
         pop: START_POP,
-        soldiers: 0,
+        soldiers: 2,   // petite garnison de départ pour tenir les premiers raids
         castle: { x: spot.x, y: spot.y, hp: BUILDINGS.castle.hp },
         buildings: [],
         army: null,
@@ -595,6 +612,9 @@
         if (def.prod.gold) gold += def.prod.gold * mult;
       }
 
+      // la saison agit sur les récoltes (l'hiver est rude)
+      food *= SEASONS[seasonIdx].mult;
+
       // entretien
       const upkeep = k.pop * 0.09 + k.soldiers * 0.18;
       k.res.food += food * dt;
@@ -623,9 +643,9 @@
 
       // croissance de la population
       const cap = popCap(k);
-      if (k.res.food > 40 && k.pop < cap) {
+      if (k.res.food > 25 && k.pop < cap) {
         k.growth += dt;
-        if (k.growth >= 14) {
+        if (k.growth >= 8) {
           k.growth = 0;
           k.pop++;
           pushEvent(k.name + ' accueille un nouvel habitant (' + k.pop + ').');
@@ -665,15 +685,15 @@
         const aggression = 0.6 + Math.random() * 0.7;
         aiState.set(k.id, {
           aggression,
-          thinkIn: 3 + Math.floor(Math.random() * 3),
-          attackIn: Math.round((110 + Math.random() * 80) / aggression),
+          thinkIn: 2 + Math.floor(Math.random() * 3),
+          attackIn: Math.round((50 + Math.random() * 50) / aggression),
         });
-        // petit départ crédible : ferme, bûcheron et deux gardes
-        k.res.wood += 40;
-        k.res.food += 40;
+        // petit départ crédible : ferme, bûcheron et quelques gardes
+        k.res.wood += 60;
+        k.res.food += 60;
         aiTryBuild(k, 'farm');
         aiTryBuild(k, 'lumber');
-        k.soldiers = 2;
+        k.soldiers = 3;
       }
     }
 
@@ -683,13 +703,13 @@
       if (!ai) return;
       ai.thinkIn--;
       if (ai.thinkIn > 0) return;
-      ai.thinkIn = 3 + Math.floor(Math.random() * 3);
+      ai.thinkIn = 2 + Math.floor(Math.random() * 3);
 
       // 1) construire selon les besoins du royaume
       const rates = ratesOf(k);
-      if (rates.food < 0.4 || k.res.food < 45) {
+      if (rates.food < 0.3 || k.res.food < 35) {
         aiTryBuild(k, 'farm');
-      } else if (soldierCap(k) === 0 && k.res.wood >= 55 && k.res.stone >= 28) {
+      } else if (soldierCap(k) === 0 && k.res.wood >= 45 && k.res.stone >= 22) {
         aiTryBuild(k, 'barracks');            // préparer la guerre
       } else if (k.res.wood < 35) {
         aiTryBuild(k, 'lumber');
@@ -710,7 +730,7 @@
 
       // 3) partir en campagne
       if (ai.attackIn > 0) ai.attackIn--;
-      if (!k.army && k.soldiers >= 6 && ai.attackIn <= 0) {
+      if (!k.army && k.soldiers >= 4 && ai.attackIn <= 0) {
         const rivals = Array.from(kingdoms.values()).filter((o) => o.alive && o.id !== k.id);
         if (rivals.length) {
           let target = null;
@@ -719,11 +739,11 @@
           } else {
             target = rivals.reduce((a, b) => ((a.soldiers + a.pop) <= (b.soldiers + b.pop) ? a : b));
           }
-          const units = Math.max(4, Math.round(k.soldiers * (0.55 + 0.2 * ai.aggression)));
+          const units = Math.max(4, Math.round(k.soldiers * (0.6 + 0.25 * ai.aggression)));
           if (launchAttack(k, target.id, units) === null) {
-            ai.attackIn = Math.round((75 + Math.random() * 70) / ai.aggression);
+            ai.attackIn = Math.round((40 + Math.random() * 45) / ai.aggression);
           } else {
-            ai.attackIn = 25;
+            ai.attackIn = 20;
           }
         }
       }
@@ -782,9 +802,9 @@
     }
 
     function scoreOf(k) {
-      if (!k.alive) return 0;
+      if (!k.alive) return k.crowns * 100;   // un royaume déchu garde ses couronnes
       let v = (k.res.food + k.res.wood + k.res.stone) / 10 + k.res.gold / 5;
-      v += k.pop * 2 + k.soldiers * 3 + k.buildings.length * 8 + k.crowns * 50;
+      v += k.pop * 2 + k.soldiers * 3 + k.buildings.length * 8 + k.crowns * 100;
       return Math.round(v);
     }
 
@@ -831,6 +851,7 @@
         if (def.prod.stone) stone += def.prod.stone * mult;
         if (def.prod.gold) gold += def.prod.gold * mult;
       }
+      food *= SEASONS[seasonIdx].mult;   // la saison agit sur les récoltes
       const upkeep = k.pop * 0.09 + k.soldiers * 0.18;
       return { food: r2(food - upkeep), wood: r2(wood), stone: r2(stone), gold: r2(gold) };
     }
@@ -852,6 +873,9 @@
         soldierCost: SOLDIER_COST,
         events,
         colors: COLORS,
+        timeLeft: Math.max(0, GAME_SECONDS - tickCount),
+        season: SEASONS[seasonIdx].name,
+        gameOver: over ? overInfo : null,
       });
     }
 
@@ -885,11 +909,15 @@
       nextId = 1;
       nextBuildingId = 1;
       startSlots = 0;
-      victoryShown = false;
+      paused = false;
+      over = false;
+      overInfo = null;
+      seasonIdx = 0;
       tickCount = 0;
       world = generateWorld((Math.random() * 0xffffffff) >>> 0);
       owner = makeKingdom(name);
       makeAIKingdoms();
+      pushEvent('Une nouvelle ère commence : 20 minutes pour régner sur l\'île !', true);
       pushEvent('Trois seigneurs rivaux convoitent déjà vos terres...', true);
     }
 
@@ -952,6 +980,19 @@
             pushEvent(owner.name + ' a fondé un nouveau royaume sur d\'autres terres.');
             break;
           }
+          case 'restart': {
+            // nouvelle partie (« Rejouer » ou « Fonder mon royaume ») :
+            // on repart de zéro, même si une partie était en cours.
+            freshGame(String(m.name || ''));
+            sendWelcome(owner);
+            pushEvent('Le royaume ' + owner.name + ' vient d\'être fondé !', true);
+            break;
+          }
+          case 'pause': {
+            // pause solo : plus aucun tick tant que le menu est ouvert
+            paused = !!m.paused && !over;
+            break;
+          }
           default:
             break;
         }
@@ -964,7 +1005,7 @@
     // -------------------------------------------------------------- boucle jeu
 
     function tick() {
-      if (!world) return;
+      if (!world || over || paused) return;
       const dt = 1;
       for (const k of kingdoms.values()) {
         tickKingdom(k, dt);
@@ -974,19 +1015,60 @@
       if (events.length > MAX_EVENTS) events.length = MAX_EVENTS;
       tickCount++;
 
-      // victoire royale : tous les royaumes rivaux sont tombés
-      if (owner && owner.alive && !victoryShown && aiState.size > 0) {
-        let rival = false;
-        for (const k of kingdoms.values()) {
-          if (k.id !== owner.id && k.alive) { rival = true; break; }
-        }
-        if (!rival) {
-          victoryShown = true;
-          pushEvent('VICTOIRE ROYALE ! ' + owner.name + ' règne sans partage sur l\'île. Vous avez gagné !', true);
-        }
+      // changement de saison (toutes les 5 minutes)
+      const sIdx = Math.min(SEASONS.length - 1, Math.floor(tickCount / SEASON_LENGTH));
+      if (sIdx !== seasonIdx) {
+        seasonIdx = sIdx;
+        pushEvent(SEASONS[sIdx].event, true);
+      }
+
+      // fins de partie possibles
+      const alive = [];
+      for (const k of kingdoms.values()) if (k.alive) alive.push(k);
+      if (alive.length === 1 && kingdoms.size > 1) {
+        endGame('domination', alive[0]);
+      } else if (owner && !owner.alive) {
+        endGame('defeat', bestAlive());
+      } else if (tickCount >= GAME_SECONDS) {
+        endGame('time', bestAlive());
       }
 
       if (tickCount % 5 === 0) saveGame();
+    }
+
+    function bestAlive() {
+      let best = null;
+      for (const k of kingdoms.values()) {
+        if (!k.alive) continue;
+        if (!best || scoreOf(k) > scoreOf(best)) best = k;
+      }
+      return best;
+    }
+
+    function endGame(reason, winner) {
+      if (over) return;
+      over = true;
+      const standings = Array.from(kingdoms.values())
+        .map((k) => ({ id: k.id, name: k.name, color: k.color, score: scoreOf(k), alive: k.alive }))
+        .sort((a, b) => b.score - a.score);
+      overInfo = {
+        reason,
+        winnerId: winner ? winner.id : null,
+        winnerName: winner ? winner.name : '',
+        winnerColor: winner ? winner.color : '',
+        standings,
+      };
+      let msg;
+      if (reason === 'domination') {
+        msg = 'VICTOIRE PAR DOMINATION ! ' + winner.name + ' règne sans partage sur l\'île !';
+      } else if (reason === 'time') {
+        msg = 'FIN DE L\'ÈRE ! ' + winner.name + ' termine avec le score le plus élevé !';
+      } else {
+        msg = 'Le château de ' + owner.name + ' est tombé... ' + winner.name + ' l\'emporte sur l\'île.';
+      }
+      pushEvent(msg, true);
+      saveGame();
+      broadcast();
     }
 
     function broadcast() {
@@ -996,6 +1078,9 @@
         you: owner ? privateOf(owner) : null,
         kingdoms: Array.from(kingdoms.values()).map(publicOf),
         events,
+        timeLeft: Math.max(0, GAME_SECONDS - tickCount),
+        season: SEASONS[seasonIdx].name,
+        gameOver: over ? overInfo : null,
       });
     }
 
@@ -1025,12 +1110,14 @@
       if (!world || kingdoms.size === 0) return;
       try {
         localStorage.setItem(SAVE_KEY, JSON.stringify({
-          v: 1,
+          v: 2,
           seed: world.seed,
           nextId,
           nextBuildingId,
           startSlots,
-          victoryShown,
+          over,
+          overInfo,
+          seasonIdx,
           tickCount,
           kingdoms: Array.from(kingdoms.values()).map(serializeKingdom),
           events,
@@ -1042,7 +1129,7 @@
     function tryRestore() {
       let data = null;
       try { data = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return; }
-      if (!data || data.v !== 1 || !Array.isArray(data.kingdoms) || !data.kingdoms.length) return;
+      if (!data || data.v !== 2 || !Array.isArray(data.kingdoms) || !data.kingdoms.length) return;
       world = generateWorld(data.seed >>> 0);
       kingdoms.clear();
       aiState.clear();
@@ -1050,7 +1137,9 @@
       nextId = data.nextId || 1;
       nextBuildingId = data.nextBuildingId || 1;
       startSlots = data.startSlots || 0;
-      victoryShown = !!data.victoryShown;
+      over = !!data.over;
+      overInfo = data.overInfo || null;
+      seasonIdx = data.seasonIdx || 0;
       tickCount = data.tickCount || 0;
       for (const kd of data.kingdoms) {
         const k = {
