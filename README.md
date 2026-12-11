@@ -1,7 +1,7 @@
 # RoyaltyLord
 
-Jeu de gestion de royaume médiéval en **pixel art** avec une vue de dessus inspirée
-des jeux de ferme classiques (Stardew Valley). Fondez votre royaume sur un continent
+Jeu de gestion de royaume médiéval en 2D vue de dessus (sprites du pack Kenney
+« Medieval RTS », interface rétro pixel art) inspiré des jeux de ferme classiques. Fondez votre royaume sur un continent
 généré aléatoirement, nourrissez votre peuple, amassez bois, pierre et or, recrutez
 des soldats et envoyez vos armées écraser les châteaux voisins.
 
@@ -80,10 +80,9 @@ Démarrage en une commande (aucune dépendance) :
   château tombé, famine. Rien d'autre.
 
 ### Présentation
-- Sol pixel art **généré par code** (tuiles animées, fleurs, écume,
-  drapeaux aux couleurs des royaumes) ; bâtiments, arbres, personnages
-  et icônes en assets **Twemoji** vectoriels, avec anneaux de couleur
-  sous chaque unité, armées en marche et explosion de bataille.
+- Toutes les textures viennent d'internet : sol et sprites du monde du
+  pack Kenney « Medieval RTS », icônes d'interface Twemoji, drapeaux des
+  royaumes teintés (game-icons.net) — rien n'est dessiné par le code.
 - Interface façon Stardew Valley : panneaux bois, mini-carte, bulles
   d'aide, toasts d'annonces, fantôme de construction vert/rouge.
 
@@ -135,18 +134,20 @@ server/
 public/
   index.html      page unique (jeu + interface)
   css/style.css   thème médiéval pixel
-  js/sprites.js   tuiles pixel art par code + assets Twemoji (CDN)
+  js/assets.js    assets Kenney téléchargés (data URI PNG)
+  js/sprites.js   chargement des assets (Kenney, Twemoji, game-icons)
   js/engine.js    moteur solo : portage navigateur de la logique serveur + IA
   js/net.js       transport réseau (WebSocket multijoueur / moteur solo)
   js/ui.js        HUD, construction, guerre (barre d'attaque), toasts
   js/game.js      moteur de rendu top-down, caméra, interactions
-index.html   redirection vers public/ (GitHub Pages sert la racine du dépôt)
+  assets/         fichiers d'assets téléchargés (SVG Twemoji, drapeau game-icons)
+index.html   page servie par GitHub Pages (charge public/)
 .nojekyll
 ```
 
 Le dossier `public/` est la **source unique du jeu** : le serveur Node.js le
-sert sur `http://localhost:3000` et GitHub Pages le sert tel quel à
-l'adresse ci-dessus (l'`index.html` racine y redirige simplement).
+sert sur `http://localhost:3000` et GitHub Pages sert le `index.html` racine
+qui charge `public/` (css, js, assets).
 
 Le serveur fait autorité : les clients n'envoient que des intentions
 (`join`, `build`, `recruit`, `attack`, `recolonize`) et reçoivent l'état du
@@ -163,12 +164,23 @@ côté serveur.
 
 ## Crédits
 
-Les graphismes du jeu (bâtiments, arbres, personnages, icônes d'interface)
-sont des emoji **Twemoji** (projet https://github.com/jdecked/twemoji),
-chargés en SVG vectoriel depuis le CDN jsdelivr avec repli sur une seconde
-source. Le sol (tuiles, eau, drapeaux) reste du pixel art généré par code.
-**Twemoji est distribué sous licence CC-BY 4.0** — crédit obligatoire,
-également affiché sur l'écran titre du jeu.
+Toutes les textures et tous les sprites du jeu sont des assets **téléchargés
+sur internet** — rien n'est dessiné par le code du jeu :
+
+- **Tuiles de sol et sprites du monde** (bâtiments, arbres, rochers,
+  personnages, feu de bataille) : pack [Kenney « Medieval RTS »](https://kenney.nl/assets/medieval-rts),
+  licence **CC0**. Fichiers PNG téléchargés puis embarqués en data URI dans
+  `public/js/assets.js` (tuiles rééchantillonnées en 16x16, sprites
+  rognés de leur padding transparent).
+- **Icônes d'interface** (nourriture, bois, pierre, or, population, épée,
+  couronne, crâne) : emoji [**Twemoji**](https://github.com/jdecked/twemoji),
+  licence **CC-BY 4.0** — SVG vectoriels servis localement depuis
+  `public/assets/twemoji/` avec repli CDN jsdelivr ; crédit également
+  affiché sur l'écran titre du jeu.
+- **Drapeaux des royaumes** : « Flag objective » de
+  [**game-icons.net**](https://game-icons.net/) (Delapouite), licence
+  **CC-BY 3.0** — SVG servi localement (`public/assets/flag-objective.svg`)
+  puis teint à la couleur de chaque royaume.
 
 ## Licence
 
