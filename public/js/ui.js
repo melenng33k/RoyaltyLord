@@ -15,7 +15,6 @@
     onBuildSelected: null,     // callback(type | null)
     onAttack: null,            // callback(targetId, units)
     onRecruit: null,
-    onRecolonize: null,
     warTarget: null,
     mySoldiers: 0
   };
@@ -38,6 +37,16 @@
 
   function showTitle(show) {
     el('title-screen').hidden = !show;
+    if (show) showMenuPage('main');
+  }
+
+  // Pages du menu principal : accueil, jouer, multijoueur, aide.
+  // Chaque sous-page possède un bouton « Retour » vers l'accueil.
+  const MENU_PAGES = ['menu-main', 'menu-play', 'menu-multi', 'menu-help'];
+
+  function showMenuPage(name) {
+    const id = 'menu-' + name;
+    for (const p of MENU_PAGES) el(p).hidden = (p !== id);
   }
 
   function showDeath(show) {
@@ -45,12 +54,15 @@
   }
 
   function titleError(msg) {
-    const e = el('title-error');
-    if (msg) {
-      e.textContent = msg;
-      e.hidden = false;
-    } else {
-      e.hidden = true;
+    for (const id of ['title-error', 'multi-error']) {
+      const e = el(id);
+      if (!e) continue;
+      if (msg) {
+        e.textContent = msg;
+        e.hidden = false;
+      } else {
+        e.hidden = true;
+      }
     }
   }
 
@@ -71,7 +83,7 @@
     setRes('gold', you.res.gold, fmtRate(you.rates ? you.rates.gold : null));
     el('res-pop').querySelector('b').textContent = you.pop + '/' + you.popCap;
     el('res-soldiers').querySelector('b').textContent = you.soldiers + '/' + you.soldierCap;
-    el('res-crowns').querySelector('b').textContent = you.crowns;
+    el('score-val').textContent = you.score;
     UI.mySoldiers = you.soldiers;
 
     // boutons de construction : grises si trop cher
@@ -176,30 +188,39 @@
     if (UI.warTarget && !others.some((k) => k.id === UI.warTarget)) UI.warTarget = null;
 
     wrap.innerHTML = '';
-    if (!others.length) {
-      const p = document.createElement('p');
-      p.style.cssText = 'font-size:17px;color:#7d5a32;';
-      p.textContent = 'Aucun royaume rival pour le moment.';
-      wrap.appendChild(p);
-    }
-    for (const k of others) {
+    // classement : tous les royaumes, triés par score décroissant
+    const sorted = kingdoms.slice().sort((a, b) => b.score - a.score);
+    for (const k of sorted) {
+      const isMe = k.id === myId;
+      const clickable = !isMe && k.alive;
       const row = document.createElement('div');
-      row.className = 'war-target' + (k.id === UI.warTarget ? ' selected' : '');
+      row.className = 'war-target'
+        + (isMe ? ' me' : '')
+        + (k.id === UI.warTarget ? ' selected' : '')
+        + (k.alive ? '' : ' dead');
       const dot = document.createElement('span');
       dot.className = 'dot';
       dot.style.background = k.color;
       row.appendChild(dot);
       const name = document.createElement('span');
-      name.textContent = k.name;
+      name.textContent = k.name + (isMe ? ' (vous)' : '');
       row.appendChild(name);
       const info = document.createElement('small');
-      info.textContent = k.soldiers + ' sold. | ' + k.score + ' pts';
+      info.textContent = k.alive ? (k.score + ' pts') : 'déchu';
       row.appendChild(info);
-      row.addEventListener('click', () => {
-        UI.warTarget = k.id;
-        updateWarControls(k);
-        updateWarPanel(kingdoms, myId);
-      });
+      if (k.crowns > 0) {
+        const crowns = document.createElement('small');
+        crowns.className = 'crown-count';
+        crowns.textContent = 'x' + k.crowns;
+        row.appendChild(crowns);
+      }
+      if (clickable) {
+        row.addEventListener('click', () => {
+          UI.warTarget = k.id;
+          updateWarControls(k);
+          updateWarPanel(kingdoms, myId);
+        });
+      }
       wrap.appendChild(row);
     }
 
@@ -235,9 +256,109 @@
     el('btn-recruit').addEventListener('click', () => {
       if (UI.onRecruit) UI.onRecruit();
     });
-    el('btn-recolonize').addEventListener('click', () => {
-      if (UI.onRecolonize) UI.onRecolonize();
+  }
+
+  // ---------------------------------------------------------- horloge de l'ère
+
+  const SEASON_COLORS = {
+    'Printemps': '#3c9a4a',
+    'Été': '#c2842a',
+    'Automne': '#b85c20',
+    'Hiver': '#3a6ea5',
+  };
+
+  function updateClock(timeLeft, season) {
+    const clock = el('clock');
+    if (timeLeft === null || timeLeft === undefined) {
+      clock.hidden = true;
+      return;
+    }
+    clock.hidden = false;
+    const s = Math.max(0, Math.round(timeLeft));
+    el('clock-time').textContent = pad(Math.floor(s / 60)) + ':' + pad(s % 60);
+    const sn = el('clock-season');
+    sn.textContent = season || '';
+    sn.style.color = SEASON_COLORS[season] || '#6b4a2a';
+    clock.classList.toggle('urgent', s <= 120);
+  }
+
+  // ---------------------------------------------------------- menu pause
+
+  function showPause(show) {
+    el('pause-screen').hidden = !show;
+    if (!show) showQuitConfirm(false);
+  }
+
+  function showQuitConfirm(show) {
+    el('quit-confirm').hidden = !show;
+    if (show) {
+      const box = el('pause-help-box');
+      if (box) box.hidden = true;
+    }
+  }
+
+  function setPauseNote(txt) {
+    el('pause-note').textContent = txt;
+  }
+
+  // ---------------------------------------------------------- écran de fin
+
+  /* Affiche le bilan de fin de partie. `info` est fourni par le moteur :
+   * { reason: 'domination' | 'time' | 'defeat', winnerId, winnerName,
+   *   standings: [{ id, name, color, score, alive }] } */
+  function showEnd(info, selfId) {
+    const screen = el('end-screen');
+    if (!info) {
+      screen.hidden = true;
+      return;
+    }
+    const iWon = info.reason !== 'defeat' && info.winnerId != null && info.winnerId === selfId;
+    const title = el('end-title');
+    title.textContent = iWon ? 'VICTOIRE !' : 'DÉFAITE';
+    title.className = iWon ? 'victory' : 'defeat';
+
+    let sub;
+    if (iWon) {
+      sub = info.reason === 'domination'
+        ? 'Vous régnez sans partage sur l\'île !'
+        : 'Fin de l\'ère : vous terminez avec le score le plus élevé !';
+    } else if (info.reason === 'defeat') {
+      sub = 'Votre château est tombé... ' + info.winnerName + ' l\'emporte sur l\'île.';
+    } else if (info.reason === 'time') {
+      sub = 'Fin de l\'ère : ' + info.winnerName + ' termine en tête du classement.';
+    } else {
+      sub = info.winnerName + ' a conquis toute l\'île.';
+    }
+    el('end-sub').textContent = sub;
+
+    const ol = el('end-standings');
+    ol.innerHTML = '';
+    const standings = info.standings || [];
+    standings.forEach((s, i) => {
+      const li = document.createElement('li');
+      li.className = 'stand-row r' + (i + 1) + (s.id === selfId ? ' me' : '') + (s.alive ? '' : ' dead');
+      const rank = document.createElement('span');
+      rank.className = 'rank';
+      rank.textContent = (i + 1) + '.';
+      li.appendChild(rank);
+      const dot = document.createElement('span');
+      dot.className = 'dot';
+      dot.style.background = s.color;
+      li.appendChild(dot);
+      const name = document.createElement('span');
+      name.textContent = s.name;
+      li.appendChild(name);
+      const pts = document.createElement('span');
+      pts.className = 'pts';
+      pts.textContent = s.score + ' pts' + (s.alive ? '' : ' (déchu)');
+      li.appendChild(pts);
+      ol.appendChild(li);
     });
+
+    // « Rejouer » ne concerne que le mode solo (partie locale)
+    const solo = !!(window.RLnet && window.RLnet.mode === 'solo');
+    el('btn-end-replay').hidden = !solo;
+    screen.hidden = false;
   }
 
   // ---------------------------------------------------------- journal + toasts
@@ -297,9 +418,11 @@
   UI.paintIcons = paintIcons;
   UI.showHud = showHud;
   UI.showTitle = showTitle;
+  UI.showMenuPage = showMenuPage;
   UI.showDeath = showDeath;
   UI.titleError = titleError;
   UI.updateTopbar = updateTopbar;
+  UI.updateClock = updateClock;
   UI.buildToolbar = buildToolbar;
   UI.selectBuild = selectBuild;
   UI.cancelBuild = cancelBuild;
@@ -309,6 +432,10 @@
   UI.toast = toast;
   UI.showNetError = showNetError;
   UI.drawLogo = drawLogo;
+  UI.showPause = showPause;
+  UI.showQuitConfirm = showQuitConfirm;
+  UI.setPauseNote = setPauseNote;
+  UI.showEnd = showEnd;
 
   window.RLUI = UI;
 })();
