@@ -347,3 +347,115 @@ html, body {
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-track { background: rgba(0,0,0,.08); border-radius: 4px; }
 ::-webkit-scrollbar-thumb { background: #8a5a33; border-radius: 4px; }
+
+/* ---------------- pages du menu principal ---------------- */
+
+.title-page .help-box { border-top: none; margin-top: 4px; text-align: left; }
+.title-page .help-box p { font-size: 17px; line-height: 1.35; margin-bottom: 3px; }
+.title-page .help-box h3 { margin-top: 10px; }
+
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.page-head .back-btn { flex: none; margin-bottom: 0; }
+.page-head h2 {
+  flex: 1;
+  text-align: center;
+  font-family: 'Press Start 2P', monospace;
+  font-size: 13px;
+  color: #8a4a1f;
+  text-shadow: 2px 2px 0 #f2c14e;
+  margin: 0 62px 0 0;   /* équilibre le bouton Retour à gauche */
+}
+
+.menu-footer { margin-top: 14px; font-size: 15px; color: #8a6a44; }
+
+/* ---------------- horloge de l'ère (chrono + saison) ---------------- */
+
+#clock {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  padding: 4px 18px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#clock-time {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 13px;
+  color: #5a3a22;
+}
+#clock.urgent #clock-time { color: #a02020; animation: clock-blink 1s steps(2) infinite; }
+@keyframes clock-blink { 50% { opacity: .35; } }
+#clock-season { font-size: 19px; }
+
+/* bouton Menu (pause) */
+#btn-pause {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  min-width: 72px;
+}
+
+/* ---------------- menu pause ---------------- */
+
+#pause-screen .btn { width: 100%; margin-bottom: 10px; }
+.pause-title {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 18px;
+  color: #8a4a1f;
+  text-shadow: 2px 2px 0 #f2c14e;
+  margin-bottom: 4px;
+}
+#pause-note { margin-bottom: 16px; }
+#pause-help-box { text-align: left; }
+#pause-help-box .help-box { border-top: none; margin-top: 0; padding-top: 0; }
+#quit-confirm { margin-top: 4px; }
+.quit-text { font-size: 19px; color: #6b4a2a; margin-bottom: 8px; }
+.confirm-row { display: flex; gap: 8px; }
+.confirm-row .btn { flex: 1; margin-bottom: 0; }
+
+/* ---------------- écran de fin ---------------- */
+
+#end-screen .btn { width: 100%; margin-bottom: 10px; }
+.victory { color: #2c6e1f; text-shadow: 2px 2px 0 #9ed86a, 4px 4px 0 rgba(0,0,0,.25); }
+#end-standings {
+  list-style: none;
+  margin: 6px 0 18px;
+  text-align: left;
+}
+.stand-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 2px solid transparent;
+  border-radius: 6px;
+  font-size: 20px;
+  color: #4a3420;
+}
+.stand-row.me { border-color: #f2c14e; background: rgba(255,255,255,.4); }
+.stand-row .rank {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 10px;
+  width: 26px;
+  flex: none;
+  text-align: center;
+}
+.stand-row.r1 .rank { color: #b8860b; }
+.stand-row.r2 .rank { color: #8a8a96; }
+.stand-row.r3 .rank { color: #a05a2c; }
+.stand-row .dot { flex: none; }
+.stand-row .pts { margin-left: auto; font-size: 17px; color: #7d5a32; }
+.stand-row.dead { opacity: .5; text-decoration: line-through; }
+
+/* classement (panneau Royaumes) */
+.war-target.me { border-color: #f2c14e; background: rgba(255,255,255,.35); cursor: default; }
+.war-target.me:hover { background: rgba(255,255,255,.35); }
+.war-target .crown-count { font-size: 14px; color: #8a6a10; }
