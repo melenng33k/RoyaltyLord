@@ -517,7 +517,8 @@
       for (let i = 0; i < nv; i++) {
         const ang = rng() * Math.PI * 2;
         const rad = 18 + rng() * 30;
-        const speed = 0.25 + rng() * 0.3;
+        // vitesse angulaire en rad/s convertie en rad/ms (t est en ms)
+        const speed = (0.25 + rng() * 0.3) / 1000;
         const phase = rng() * Math.PI * 2;
         const px2 = cx + Math.cos(t * speed + phase) * rad;
         const py2 = cy + Math.sin(t * speed + phase) * rad * 0.6;
@@ -532,7 +533,8 @@
       for (let i = 0; i < ns; i++) {
         const ang = rng() * Math.PI * 2;
         const rad = 12 + rng() * 16;
-        const speed = 0.5 + rng() * 0.2;
+        // idem : rad/s -> rad/ms, patrouille calme autour du donjon
+        const speed = (0.5 + rng() * 0.2) / 1000;
         const phase = rng() * Math.PI * 2;
         const px2 = cx + Math.cos(t * speed + phase) * rad;
         const py2 = cy + Math.sin(t * speed + phase) * rad * 0.5 + 6;
