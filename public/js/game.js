@@ -388,8 +388,16 @@
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') {
         const pauseOpen = !document.getElementById('pause-screen').hidden;
-        if (pauseOpen) closePause();
-        else RLUI.cancelBuild();
+        if (pauseOpen) {
+          closePause();
+        } else if (state.connected && state.me && state.me.alive
+          && !state.endShown && !state.dead) {
+          // Échap en jeu : annule d'abord le mode construction en cours,
+          // sinon ouvre le menu pause (reprendre / aide / retour au menu).
+          if (!RLUI.cancelBuild()) openPause();
+        } else {
+          RLUI.cancelBuild();
+        }
       }
       state.keys.add(e.code);
       if (e.code === 'Space' && state.me) {

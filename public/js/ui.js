@@ -170,11 +170,15 @@
     if (UI.onBuildSelected) UI.onBuildSelected(type);
   }
 
+  // Annule le mode construction ; renvoie true si un mode était actif
+  // (Échap : on annule d'abord la construction, sinon on ouvre le menu).
   function cancelBuild() {
+    const wasActive = !!UI.selectedBuilding;
     UI.selectedBuilding = null;
     document.querySelectorAll('.build-btn').forEach((b) => b.classList.remove('selected'));
     el('build-hint').hidden = true;
     if (UI.onBuildSelected) UI.onBuildSelected(null);
+    return wasActive;
   }
 
   // ---------------------------------------------------------- guerre
