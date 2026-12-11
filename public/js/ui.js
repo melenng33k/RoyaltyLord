@@ -2,7 +2,12 @@
 
 /*
  * Interface utilisateur : barre de ressources, barre de construction,
- * panneau de guerre, journal des événements, toasts, écrans titre/mort.
+ * panneau royaumes (classement compact), barre d'attaque, toasts,
+ * écrans titre/mort/pause/fin.
+ *
+ * Guerre « vraiment simple » : clic sur un château ennemi -> barre
+ * d'attaque (curseur + nombre de soldats) -> envoi. Zéro texte superflu :
+ * tout passe par des icônes (assets Twemoji, licence CC-BY 4.0).
  */
 (function () {
 
@@ -15,17 +20,23 @@
     onBuildSelected: null,     // callback(type | null)
     onAttack: null,            // callback(targetId, units)
     onRecruit: null,
-    warTarget: null,
-    mySoldiers: 0
+    onFocusKingdom: null,      // callback(kingdom) : centre la caméra
+    attackTargetId: null,
+    mySoldiers: 0,
+    recruitBuilt: false
   };
 
-  // ---------------------------------------------------------- icônes ressources
+  // ---------------------------------------------------------- icônes (assets embarqués)
+
+  function iconSrc(kind) {
+    const spr = window.RLSPR && window.RLSPR.sprites.icons[kind];
+    return spr ? spr.src : '';
+  }
 
   function paintIcons() {
-    document.querySelectorAll('canvas.res-icon').forEach((cv) => {
-      const kind = cv.getAttribute('data-icon');
-      const spr = window.RLSPR.sprites.icons[kind];
-      if (spr) cv.getContext('2d').drawImage(spr, 0, 0);
+    document.querySelectorAll('img[data-icon]').forEach((img) => {
+      const src = iconSrc(img.getAttribute('data-icon'));
+      if (src) img.src = src;
     });
   }
 
@@ -96,19 +107,24 @@
       }
       b.classList.toggle('unaffordable', !ok);
     });
-    // slider de guerre
-    if (UI.warTarget) {
-      const slider = el('war-units');
-      slider.max = Math.max(1, you.soldiers);
-      if (Number(slider.value) > you.soldiers) slider.value = you.soldiers;
-      el('war-units-label').textContent = slider.value;
-      el('btn-attack').disabled = you.soldiers < 1 || !!you.army;
-      el('btn-attack').textContent = you.army ? 'Armée en campagne...' : 'Attaquer !';
+
+    buildRecruitButton();
+    const btnRecruit = el('btn-recruit');
+    btnRecruit.disabled = you.soldierCap === 0 || you.soldiers >= you.soldierCap;
+    let affordable = true;
+    for (const [res, cost] of Object.entries(UI.soldierCost || {})) {
+      if (you.res[res] < cost) affordable = false;
     }
-    el('btn-recruit').disabled = you.soldierCap === 0 || you.soldiers >= you.soldierCap;
-    el('btn-recruit').textContent = you.soldierCap === 0
-      ? 'Construisez une caserne'
-      : 'Recruter un soldat (' + UI.soldierCost.food + ' nour., ' + UI.soldierCost.gold + ' or)';
+    btnRecruit.classList.toggle('unaffordable', !affordable && you.soldierCap > 0);
+
+    // barre d'attaque : suit les soldats disponibles, se ferme si armée en campagne
+    if (UI.attackTargetId) {
+      if (you.army || you.soldiers < 1) {
+        closeAttackBar();
+      } else {
+        syncAttackSlider();
+      }
+    }
   }
 
   function setRes(name, value, rate) {
@@ -132,13 +148,13 @@
       b.className = 'build-btn';
       b.setAttribute('data-type', type);
       const spr = window.RLSPR.sprites.buildings[type];
-      const cv = document.createElement('canvas');
-      cv.width = spr.width;
-      cv.height = spr.height;
-      cv.style.width = (spr.width * 2) + 'px';
-      cv.style.height = (spr.height * 2) + 'px';
-      cv.getContext('2d').drawImage(spr, 0, 0);
-      b.appendChild(cv);
+      if (spr && spr.src) {
+        const img = document.createElement('img');
+        img.className = 'bimg';
+        img.src = spr.src;
+        img.alt = '';
+        b.appendChild(img);
+      }
       const name = document.createElement('span');
       name.className = 'bname';
       name.textContent = def.name;
@@ -181,85 +197,146 @@
     return wasActive;
   }
 
-  // ---------------------------------------------------------- guerre
+  // ---------------------------------------------------------- barre d'attaque
+  // Ouverte par le renderer au clic sur un château ennemi. Minimal :
+  // couleur de la cible, nom, curseur de soldats, bouton ⚔ pour envoyer.
+
+  function openAttackBar(k, freshSoldiers) {
+    if (!k || !k.alive) return;
+    if (typeof freshSoldiers === 'number') UI.mySoldiers = freshSoldiers;
+    UI.attackTargetId = k.id;
+    el('attack-name').textContent = k.name;
+    el('attack-dot').style.background = k.color;
+    syncAttackSlider();
+    el('attack-bar').hidden = false;
+  }
+
+  function syncAttackSlider() {
+    const slider = el('attack-units');
+    const n = Math.max(1, UI.mySoldiers);
+    const prevMax = Number(slider.max) || 0;
+    slider.max = n;
+    // par défaut on part avec TOUTE l'armée ; la dernière valeur ne
+    // survit qu'à une réouverture pour la même taille d'armée
+    let v = Number(slider.value) || 0;
+    if (!v || prevMax !== n) v = n;
+    v = Math.min(n, Math.max(1, v));
+    slider.value = v;
+    el('attack-units-label').textContent = v;
+    el('btn-send-attack').disabled = UI.mySoldiers < 1;
+  }
+
+  function closeAttackBar() {
+    UI.attackTargetId = null;
+    const bar = el('attack-bar');
+    if (bar) bar.hidden = true;
+  }
+
+  function closeAttackBarIfOpen() {
+    if (!UI.attackTargetId) return false;
+    closeAttackBar();
+    return true;
+  }
+
+  function bindAttackBar() {
+    el('attack-units').addEventListener('input', (e) => {
+      el('attack-units-label').textContent = e.target.value;
+    });
+    el('btn-send-attack').addEventListener('click', () => {
+      const targetId = UI.attackTargetId;
+      if (targetId && UI.onAttack) {
+        UI.onAttack(targetId, Number(el('attack-units').value));
+      }
+      closeAttackBar();
+    });
+  }
+
+  // ---------------------------------------------------------- classement (panneau Royaumes)
+  // Une ligne par royaume : pastille de couleur, nom, ⚔ soldats, 👑 score
+  // (+ couronnes). Clic sur un rival : la caméra le survole. Rien d'autre.
+
+  function smallIcon(kind) {
+    const img = document.createElement('img');
+    img.className = 'wico';
+    img.src = iconSrc(kind);
+    img.alt = '';
+    return img;
+  }
 
   function updateWarPanel(kingdoms, myId) {
     const wrap = el('war-targets');
-    const me = kingdoms.find((k) => k.id === myId);
-    const others = kingdoms.filter((k) => k.id !== myId && k.alive);
-    // conserve la sélection si toujours valide
-    if (UI.warTarget && (!me || me.army)) UI.warTarget = null;
-    if (UI.warTarget && !others.some((k) => k.id === UI.warTarget)) UI.warTarget = null;
-
     wrap.innerHTML = '';
-    // classement : tous les royaumes, triés par score décroissant
     const sorted = kingdoms.slice().sort((a, b) => b.score - a.score);
     for (const k of sorted) {
       const isMe = k.id === myId;
-      const clickable = !isMe && k.alive;
       const row = document.createElement('div');
       row.className = 'war-target'
         + (isMe ? ' me' : '')
-        + (k.id === UI.warTarget ? ' selected' : '')
         + (k.alive ? '' : ' dead');
+      if (!k.alive) row.appendChild(smallIcon('skull'));
       const dot = document.createElement('span');
       dot.className = 'dot';
       dot.style.background = k.color;
       row.appendChild(dot);
       const name = document.createElement('span');
-      name.textContent = k.name + (isMe ? ' (vous)' : '');
+      name.textContent = k.name;
       row.appendChild(name);
-      const info = document.createElement('small');
-      info.textContent = k.alive ? (k.score + ' pts') : 'déchu';
-      row.appendChild(info);
+      const info = document.createElement('span');
+      info.className = 'winfo';
+      info.appendChild(smallIcon('sword'));
+      const sol = document.createElement('b');
+      sol.textContent = k.soldiers;
+      info.appendChild(sol);
+      info.appendChild(smallIcon('crown'));
+      const pts = document.createElement('b');
+      pts.textContent = k.score;
+      info.appendChild(pts);
       if (k.crowns > 0) {
-        const crowns = document.createElement('small');
+        const crowns = document.createElement('b');
         crowns.className = 'crown-count';
-        crowns.textContent = 'x' + k.crowns;
-        row.appendChild(crowns);
+        crowns.textContent = '×' + k.crowns;
+        info.appendChild(crowns);
       }
-      if (clickable) {
+      row.appendChild(info);
+      if (!isMe && k.alive) {
         row.addEventListener('click', () => {
-          UI.warTarget = k.id;
-          updateWarControls(k);
-          updateWarPanel(kingdoms, myId);
+          if (UI.onFocusKingdom) UI.onFocusKingdom(k);
         });
       }
       wrap.appendChild(row);
     }
-
-    const controls = el('war-controls');
-    if (UI.warTarget && me && !me.army) {
-      controls.hidden = false;
-      const target = others.find((k) => k.id === UI.warTarget);
-      updateWarControls(target);
-    } else {
-      controls.hidden = true;
-    }
   }
 
-  function updateWarControls(target) {
-    if (!target) return;
-    el('war-target-name').textContent = 'Cible : ' + target.name;
-    const slider = el('war-units');
-    slider.max = Math.max(1, UI.mySoldiers);
-    if (Number(slider.value) > UI.mySoldiers) slider.value = Math.max(1, UI.mySoldiers);
-    el('war-units-label').textContent = slider.value;
+  // ---------------------------------------------------------- bouton recruter
+  // Compacts : ⚔+1 puis le coût en icônes (nourriture / or).
+
+  function buildRecruitButton() {
+    if (UI.recruitBuilt || !UI.soldierCost) return;
+    UI.recruitBuilt = true;
+    const btn = el('btn-recruit');
+    btn.innerHTML = '';
+    btn.appendChild(smallIcon('sword'));
+    const plus = document.createElement('b');
+    plus.textContent = '+1';
+    btn.appendChild(plus);
+    const cost = document.createElement('span');
+    cost.className = 'rcost';
+    cost.appendChild(smallIcon('food'));
+    const cf = document.createElement('b');
+    cf.textContent = UI.soldierCost.food;
+    cost.appendChild(cf);
+    cost.appendChild(smallIcon('gold'));
+    const cg = document.createElement('b');
+    cg.textContent = UI.soldierCost.gold;
+    cost.appendChild(cg);
+    btn.appendChild(cost);
   }
 
   function bindWarButtons() {
-    el('war-units').addEventListener('input', (e) => {
-      el('war-units-label').textContent = e.target.value;
-    });
-    el('btn-attack').addEventListener('click', () => {
-      if (UI.warTarget && UI.onAttack) {
-        UI.onAttack(UI.warTarget, Number(el('war-units').value));
-        UI.warTarget = null;
-      }
-    });
     el('btn-recruit').addEventListener('click', () => {
       if (UI.onRecruit) UI.onRecruit();
     });
+    bindAttackBar();
   }
 
   // ---------------------------------------------------------- horloge de l'ère
@@ -365,24 +442,16 @@
     screen.hidden = false;
   }
 
-  // ---------------------------------------------------------- journal + toasts
+  // ---------------------------------------------------------- toasts
+  // Les événements sont désormais rares et courts (château tombé,
+  // château attaqué, famine) : chaque nouvel événement passe en toast.
 
   let lastEventTime = 0;
 
   function renderEvents(events) {
-    const list = el('event-list');
-    list.innerHTML = '';
-    for (const ev of events.slice(0, 9)) {
-      const li = document.createElement('li');
-      if (ev.major) li.className = 'major';
-      const d = new Date(ev.t);
-      li.textContent = pad(d.getHours()) + ':' + pad(d.getMinutes()) + ' ' + ev.msg;
-      list.appendChild(li);
-    }
-    // toasts pour les événements majeurs nouveaux
     for (const ev of events) {
       if (ev.t <= lastEventTime) continue;
-      if (ev.major) toast(ev.msg, true);
+      toast(ev.msg, !!ev.major);
     }
     if (events.length) lastEventTime = events[0].t;
   }
@@ -412,9 +481,11 @@
   function drawLogo() {
     const cv = el('logo-canvas');
     const x = cv.getContext('2d');
-    x.imageSmoothingEnabled = false;
+    x.imageSmoothingEnabled = true;
+    x.imageSmoothingQuality = 'high';
     x.clearRect(0, 0, cv.width, cv.height);
-    x.drawImage(window.RLSPR.sprites.crownLogo, 0, 0);
+    const logo = window.RLSPR.sprites.crownLogo;
+    if (logo && logo.complete) x.drawImage(logo, 0, 0, cv.width, cv.height);
   }
 
   // ---------------------------------------------------------- bindings
@@ -432,6 +503,9 @@
   UI.cancelBuild = cancelBuild;
   UI.updateWarPanel = updateWarPanel;
   UI.bindWarButtons = bindWarButtons;
+  UI.openAttackBar = openAttackBar;
+  UI.closeAttackBar = closeAttackBar;
+  UI.closeAttackBarIfOpen = closeAttackBarIfOpen;
   UI.renderEvents = renderEvents;
   UI.toast = toast;
   UI.showNetError = showNetError;
