@@ -63,9 +63,9 @@
   const START_RES_WEAK = { food: 80, wood: 55, stone: 25, gold: 10 };
   const START_POP = 6;
   const TERRITORY_RADIUS = 6.5;      // distance max de construction autour du château
-  const ARMY_SPEED = 3.2;            // tuiles/s à l'aller
-  const ARMY_SPEED_BACK = 3.8;       // tuiles/s au retour
-  const BATTLE_SECONDS = 6;          // durée d'une bataille
+  const ARMY_SPEED = 4.4;            // tuiles/s à l'aller (ère de 20 min : guerre nerveuse)
+  const ARMY_SPEED_BACK = 5.2;       // tuiles/s au retour
+  const BATTLE_SECONDS = 5;          // durée d'une bataille
   const MAX_KINGDOMS = 12;
   const MAX_EVENTS = 25;
 
@@ -77,10 +77,10 @@
   const GAME_SECONDS = 20 * 60;      // durée totale d'une ère
   const SEASON_LENGTH = 5 * 60;      // durée d'une saison
   const SEASONS = [
-    { name: 'Printemps', mult: 1.10, event: 'Le printemps revient : les récoltes reprennent (+10 %).' },
-    { name: 'Été', mult: 1.00, event: 'L\'été s\'installe : la saison des moissons.' },
-    { name: 'Automne', mult: 0.85, event: 'L\'automne arrive : les récoltes ralentissent (-15 %).' },
-    { name: 'Hiver', mult: 0.50, event: 'L\'HIVER EST LÀ : les récoltes sont divisées par deux !' },
+    { name: 'Printemps', mult: 1.10, event: '' },
+    { name: 'Été', mult: 1.00, event: '' },
+    { name: 'Automne', mult: 0.85, event: '' },
+    { name: 'Hiver', mult: 0.50, event: '' },
   ];
 
   const COLORS = [
@@ -437,7 +437,6 @@
       const b = { id: 'b' + nextBuildingId++, type, x, y, hp: def.hp };
       k.buildings.push(b);
       occupyBuilding(b);
-      pushEvent(k.name + ' a construit : ' + def.name + '.');
       return null;
     }
 
@@ -487,7 +486,6 @@
         timer: 0,
         battle: null,
       };
-      pushEvent('L\'armée de ' + k.name + ' (' + units + ' soldats) marche sur ' + target.name + ' !', true);
       return null;
     }
 
@@ -502,14 +500,14 @@
           army.progress = 1;
           if (!target || !target.alive) {
             army.phase = 'return';
-            pushEvent('L\'armée de ' + k.name + ' rentre : la cible n\'existe plus.');
             return;
           }
           army.phase = 'battle';
           army.timer = BATTLE_SECONDS;
           army.battle = { atkLost: 0, defLost: 0 };
           army.speedBack = Math.max(dist(k.castle.x, k.castle.y, target.castle.x, target.castle.y), 1);
-          pushEvent('Bataille : l\'armée de ' + k.name + ' attaque ' + target.name + ' !', true);
+          // seule alerte texte de la guerre : votre château est attaqué
+          if (target === owner) pushEvent('⚠️ Votre château est attaqué !', true);
         }
         return;
       }
@@ -545,21 +543,14 @@
         if (army.timer <= 0 || army.units <= 0) {
           army.phase = 'return';
           if (army.units > 0 && target.soldiers <= 0) {
-            // pillage des ressources du vaincu
-            let looted = 0;
+            // pillage des ressources du vaincu (silencieux : le butin rejoint le topbar)
             for (const res of ['food', 'wood', 'stone', 'gold']) {
               const loot = Math.floor(target.res[res] * 0.3);
               if (loot > 0) {
                 target.res[res] -= loot;
                 k.res[res] += loot;
-                looted += loot;
               }
             }
-            pushEvent(k.name + ' a pillé le royaume de ' + target.name + ' (' + looted + ' ressources) !', true);
-          } else if (army.units > 0) {
-            pushEvent('L\'assaut de ' + k.name + ' sur ' + target.name + ' a été repoussé !');
-          } else {
-            pushEvent('L\'armée de ' + k.name + ' a été anéantie par ' + target.name + ' !', true);
           }
         }
         return;
@@ -568,10 +559,7 @@
       if (army.phase === 'return') {
         army.progress -= (ARMY_SPEED_BACK * dt) / Math.max(army.speedBack || army.dist, 1);
         if (army.progress <= 0) {
-          if (k.alive) {
-            k.soldiers += army.units;
-            if (army.units > 0) pushEvent(army.units + ' soldat(s) de ' + k.name + ' sont rentrés au château.');
-          }
+          if (k.alive) k.soldiers += army.units;
           k.army = null;
         }
       }
@@ -585,7 +573,7 @@
       target.army = null;
       target.soldiers = 0;
       by.crowns++;
-      pushEvent('LE CHÂTEAU DE ' + target.name.toUpperCase() + ' EST TOMBÉ ! ' + by.name + ' règne désormais sur ses terres.', true);
+      pushEvent('👑 ' + target.name + ' est tombé !', true);
     }
 
     // -------------------------------------------------------------- économie
@@ -631,10 +619,10 @@
           k.famine = 0;
           if (k.pop > 1) {
             k.pop--;
-            pushEvent(k.name + ' subit la famine : un habitant est mort.');
+            pushEvent('Famine à ' + k.name + ' !');
           } else if (k.soldiers > 0) {
             k.soldiers--;
-            pushEvent(k.name + ' subit la famine : un soldat a déserté.');
+            pushEvent('Famine à ' + k.name + ' !');
           }
         }
       } else {
@@ -648,7 +636,6 @@
         if (k.growth >= 8) {
           k.growth = 0;
           k.pop++;
-          pushEvent(k.name + ' accueille un nouvel habitant (' + k.pop + ').');
         }
       } else {
         k.growth = Math.max(0, k.growth - dt * 0.5);
@@ -917,8 +904,6 @@
       world = generateWorld((Math.random() * 0xffffffff) >>> 0);
       owner = makeKingdom(name);
       makeAIKingdoms();
-      pushEvent('Une nouvelle ère commence : 20 minutes pour régner sur l\'île !', true);
-      pushEvent('Trois seigneurs rivaux convoitent déjà vos terres...', true);
     }
 
     function handle(m) {
@@ -934,7 +919,6 @@
                 if (old.alive) {
                   owner = old;
                   sendWelcome(old);
-                  pushEvent(old.name + ' a repris le trône.');
                   break;
                 }
                 // royaume tombé : recolonisation immédiate
@@ -952,7 +936,6 @@
             }
             freshGame(String(m.name || ''));
             sendWelcome(owner);
-            pushEvent('Le royaume ' + owner.name + ' vient d\'être fondé !', true);
             break;
           }
           case 'build': {
@@ -977,7 +960,6 @@
             if (!owner) break;
             if (owner.alive) break;
             recolonize(owner);
-            pushEvent(owner.name + ' a fondé un nouveau royaume sur d\'autres terres.');
             break;
           }
           case 'restart': {
@@ -985,7 +967,6 @@
             // on repart de zéro, même si une partie était en cours.
             freshGame(String(m.name || ''));
             sendWelcome(owner);
-            pushEvent('Le royaume ' + owner.name + ' vient d\'être fondé !', true);
             break;
           }
           case 'pause': {
@@ -1015,11 +996,11 @@
       if (events.length > MAX_EVENTS) events.length = MAX_EVENTS;
       tickCount++;
 
-      // changement de saison (toutes les 5 minutes)
+      // changement de saison (toutes les 5 minutes) : l'horloge l'affiche,
+      // inutile de verbaliser dans le journal
       const sIdx = Math.min(SEASONS.length - 1, Math.floor(tickCount / SEASON_LENGTH));
       if (sIdx !== seasonIdx) {
         seasonIdx = sIdx;
-        pushEvent(SEASONS[sIdx].event, true);
       }
 
       // fins de partie possibles
@@ -1066,7 +1047,7 @@
       } else {
         msg = 'Le château de ' + owner.name + ' est tombé... ' + winner.name + ' l\'emporte sur l\'île.';
       }
-      pushEvent(msg, true);
+      console.info(msg);   // visible en console uniquement : l'écran de fin l'affiche
       saveGame();
       broadcast();
     }

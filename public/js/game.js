@@ -44,6 +44,9 @@
 
   const SPR = () => window.RLSPR.sprites;
 
+  // poignée de debug / tests automatisés (lecture seule côté tests)
+  window.RLDEBUG = state;
+
   // ------------------------------------------------------------ utilitaires
 
   function resize() {
@@ -257,6 +260,7 @@
     state.endShown = false;
     state.selBuild = null;
     state.armyLerp.clear();
+    RLUI.closeAttackBar();
   }
 
   // Retour au menu principal : la partie est laissée telle quelle
@@ -384,12 +388,20 @@
     RLUI.onBuildSelected = (type) => { state.selBuild = type; };
     RLUI.onAttack = (targetId, units) => RLnet.send({ type: 'attack', target: targetId, units });
     RLUI.onRecruit = () => RLnet.send({ type: 'recruit' });
+    // clic sur une ligne du classement : caméra centrée sur ce royaume
+    RLUI.onFocusKingdom = (k) => {
+      if (!k || !k.alive) return;
+      state.camera.x = (k.castle.x + 1) * TILE;
+      state.camera.y = (k.castle.y + 1) * TILE;
+    };
 
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') {
         const pauseOpen = !document.getElementById('pause-screen').hidden;
         if (pauseOpen) {
           closePause();
+        } else if (RLUI.closeAttackBarIfOpen()) {
+          // Échap ferme d'abord la barre d'attaque
         } else if (state.connected && state.me && state.me.alive
           && !state.endShown && !state.dead) {
           // Échap en jeu : annule d'abord le mode construction en cours,
@@ -416,6 +428,7 @@
     canvas.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       RLUI.cancelBuild();
+      RLUI.closeAttackBar();
     });
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
@@ -431,6 +444,15 @@
         } else {
           RLUI.toast('Impossible de construire ici.', false);
         }
+        return;
+      }
+      // guerre simple : clic sur un château ennemi = barre d'attaque,
+      // clic ailleurs = fermeture de la barre.
+      const k = enemyCastleAt(state.hover.x, state.hover.y);
+      if (k && canAttackNow()) {
+        RLUI.openAttackBar(k, state.me.soldiers);
+      } else {
+        RLUI.closeAttackBar();
       }
     });
   }
@@ -440,6 +462,10 @@
     const wx = state.camera.x + (state.mouse ? state.mouse.x - canvas.width / 2 : 0) / state.zoom;
     const wy = state.camera.y + (state.mouse ? state.mouse.y - canvas.height / 2 : 0) / state.zoom;
     state.hover = { x: Math.floor(wx / TILE), y: Math.floor(wy / TILE) };
+    // curseur de visée sur un château ennemi attaquable
+    const cur = !state.selBuild && canAttackNow() && enemyCastleAt(state.hover.x, state.hover.y)
+      ? 'crosshair' : 'default';
+    if (canvas.style.cursor !== cur) canvas.style.cursor = cur;
   }
 
   function zoomAt(mx, my, factor) {
@@ -571,24 +597,60 @@
     ctx.fill();
   }
 
-  function drawPersonAt(spr, wx, wy, flip) {
-    drawShadow(wx, wy - 1, 3.6, 1.6);
+  /* Les assets Twemoji sont en haute résolution : lissage activé le temps
+   * de leur dessin, le sol pixel art reste net (smoothing désactivé). */
+  function smoothDraw(img, x, y, w, h) {
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, x, y, w, h);
+    ctx.imageSmoothingEnabled = false;
+  }
+
+  function drawSmooth(spr, x, y, w, h) {
+    if (!spr || !spr.img || !spr.img.complete) return;
+    smoothDraw(spr.img, x, y, w || spr.w, h || spr.h);
+  }
+
+  /* Château ennemi (2x2 tuiles) sous le curseur, s'il est attaquable. */
+  function enemyCastleAt(x, y) {
+    if (!state.me || !state.me.alive) return null;
+    for (const k of state.kingdoms.values()) {
+      if (!k.alive || k.id === state.selfId) continue;
+      if (x >= k.castle.x && x <= k.castle.x + 1 && y >= k.castle.y && y <= k.castle.y + 1) return k;
+    }
+    return null;
+  }
+
+  function canAttackNow() {
+    return !!(state.me && state.me.alive && state.me.soldiers > 0 && !state.me.army);
+  }
+
+  function drawPersonAt(spr, wx, wy, flip, color) {
+    if (!spr || !spr.img || !spr.img.complete) return;
+    drawShadow(wx, wy - 1, 4.5, 2);
+    if (color) {
+      // anneau aux couleurs du royaume sous le personnage
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.ellipse(wx, wy - 0.5, spr.w * 0.42, spr.w * 0.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
     if (flip) {
       ctx.save();
-      ctx.translate(wx + 8, 0);
+      ctx.translate(wx, 0);
       ctx.scale(-1, 1);
-      ctx.drawImage(spr, -8, wy - 15);
+      smoothDraw(spr.img, -spr.w / 2, wy - spr.h, spr.w, spr.h);
       ctx.restore();
     } else {
-      ctx.drawImage(spr, wx - 8, wy - 15);
+      smoothDraw(spr.img, wx - spr.w / 2, wy - spr.h, spr.w, spr.h);
     }
   }
 
   function drawEntities(t, vis) {
     const list = [];
     const S = SPR();
-    const windFrame = Math.floor(t / 900) % 2;
-    const walkFrame = Math.floor(t / 250) % 2;
 
     // objets naturels visibles
     for (const o of state.world.objects) {
@@ -597,13 +659,10 @@
       list.push({
         y: (o.y + 1) * TILE,
         draw: () => {
-          let spr;
-          if (o.t === 1) spr = S.objects.tree[windFrame];
-          else if (o.t === 2) spr = S.objects.pine[windFrame];
-          else spr = S.objects.rock[0];
-          const h = spr.height;
+          const spr = o.t === 1 ? S.objects.tree : o.t === 2 ? S.objects.pine : S.objects.rock;
+          if (!spr) return;
           if (o.t !== 3) drawShadow(o.x * TILE + 8, (o.y + 1) * TILE - 2, 6, 2.4);
-          ctx.drawImage(spr, o.x * TILE, (o.y + 1) * TILE - h);
+          drawSmooth(spr, o.x * TILE + (TILE - spr.w) / 2, (o.y + 1) * TILE - spr.h + 1);
         }
       });
     }
@@ -618,17 +677,17 @@
         list.push({
           y: (b.y + d.h) * TILE,
           draw: () => {
+            const spr = SPR().buildings[b.type];
+            if (!spr) return;
             if (b.type === 'castle') {
               drawShadow((b.x + 1) * TILE, (b.y + 2) * TILE - 2, 13, 3.4);
-              const spr = SPR().buildings.castle;
-              ctx.drawImage(spr, b.x * TILE, (b.y + 2) * TILE - spr.height);
-              // drapeau aux couleurs du royaume
+              drawSmooth(spr, b.x * TILE - 1, (b.y + 2) * TILE - spr.h);
+              // drapeau aux couleurs du royaume, au sommet du donjon
               const flag = RLSPR.flag(k.color);
-              ctx.drawImage(flag, b.x * TILE + 12, (b.y + 2) * TILE - spr.height - 8 + Math.round(Math.sin(t / 300) * 1));
+              ctx.drawImage(flag, b.x * TILE + 12, (b.y + 2) * TILE - spr.h - 6 + Math.round(Math.sin(t / 300) * 1));
             } else {
-              const spr = SPR().buildings[b.type];
               drawShadow(b.x * TILE + 8, (b.y + 1) * TILE - 1, 7, 2.6);
-              ctx.drawImage(spr, b.x * TILE, (b.y + 1) * TILE - spr.height);
+              drawSmooth(spr, b.x * TILE + (TILE - spr.w) / 2, (b.y + 1) * TILE - spr.h + 1);
             }
           }
         });
@@ -638,7 +697,7 @@
     // villageois, soldats et roi cosmétiques
     for (const k of state.kingdoms.values()) {
       if (!k.alive) continue;
-      const people = RLSPR.people(k.color);
+      const people = RLSPR.people();
       const cx = (k.castle.x + 1) * TILE;
       const cy = (k.castle.y + 1) * TILE;
       const rng = RLSPR.mulberry32(k.id * 7919);
@@ -655,7 +714,7 @@
         const flip = Math.cos(t * speed + phase) < 0;
         list.push({
           y: py2,
-          draw: () => drawPersonAt(people.villager[frame], px2, py2, flip)
+          draw: () => drawPersonAt(people.villager[frame], px2, py2, flip, k.color)
         });
       }
       const ns = Math.min(k.soldiers, 6);
@@ -671,7 +730,7 @@
         const flip = Math.cos(t * speed + phase) < 0;
         list.push({
           y: py2,
-          draw: () => drawPersonAt(people.soldier[frame], px2, py2, flip)
+          draw: () => drawPersonAt(people.soldier[frame], px2, py2, flip, k.color)
         });
       }
       // le roi devant son donjon
@@ -679,7 +738,7 @@
       const ky = cy + 22;
       list.push({
         y: ky,
-        draw: () => drawPersonAt(people.king[Math.floor(t / 400) % 2], kx, ky, false)
+        draw: () => drawPersonAt(people.king[Math.floor(t / 400) % 2], kx, ky, false, k.color)
       });
     }
 
@@ -701,8 +760,7 @@
         list.push({
           y: by,
           draw: () => {
-            const f = Math.floor(t / 160) % 2;
-            ctx.drawImage(SPR().battle[f], bx - 7, by - 7);
+            drawSmooth(SPR().battle, bx - 8, by - 8);
             ctx.fillStyle = '#ffe08a';
             for (let s = 0; s < 3; s++) {
               ctx.fillRect(bx - 10 + Math.random() * 20, by - 24 + Math.random() * 14, 2, 2);
@@ -710,7 +768,7 @@
           }
         });
       } else {
-        const people = RLSPR.people(k.color);
+        const people = RLSPR.people();
         const n = Math.min(army.units, 8);
         for (let i = 0; i < n; i++) {
           const ox = (i % 4) * 9 - 13;
@@ -718,7 +776,7 @@
           const frame = Math.floor(t / 200 + i * 0.7) % 2;
           list.push({
             y: ay + oy,
-            draw: () => drawPersonAt(people.soldier[frame], ax + ox, ay + oy, flip)
+            draw: () => drawPersonAt(people.soldier[frame], ax + ox, ay + oy, flip, k.color)
           });
         }
       }
@@ -735,8 +793,9 @@
     ctx.textAlign = 'center';
     for (const k of state.kingdoms.values()) {
       if (!k.alive) continue;
+      const castleSpr = SPR().buildings.castle;
       const bx = (k.castle.x + 1) * TILE;
-      const topY = (k.castle.y + 2) * TILE - SPR().buildings.castle.height;
+      const topY = (k.castle.y + 2) * TILE - (castleSpr ? castleSpr.h : 34);
       // nom
       const label = k.name;
       ctx.lineWidth = 3;
@@ -758,6 +817,22 @@
         ctx.fillRect(bx0, by0, wpx * pct, 3);
       }
     }
+    // anneau de visée sur le château ennemi survolé
+    if (canAttackNow() && !state.selBuild && state.hover.x >= 0) {
+      const tgt = enemyCastleAt(state.hover.x, state.hover.y);
+      if (tgt) {
+        const cx = (tgt.castle.x + 1) * TILE;
+        const cy = (tgt.castle.y + 1) * TILE;
+        const pulse = 20 + Math.sin(t / 180) * 1.5;
+        ctx.strokeStyle = '#e2453c';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(cx, cy, pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
     // fantôme de construction
     if (state.selBuild && state.hover.x >= 0 && state.me && state.me.alive) {
       const d = state.defs[state.selBuild];
@@ -769,11 +844,11 @@
         }
       }
       const spr = S.buildings[state.selBuild];
-      ctx.globalAlpha = 0.75;
-      ctx.drawImage(spr, state.hover.x * TILE, (state.hover.y + d.h) * TILE - spr.height);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = '#ffffff';
-      ctx.fillText(d.name, state.hover.x * TILE + d.w * 8, (state.hover.y + d.h) * TILE - spr.height - 6);
+      if (spr) {
+        ctx.globalAlpha = 0.75;
+        drawSmooth(spr, state.hover.x * TILE + (TILE - spr.w) / 2, (state.hover.y + d.h) * TILE - spr.h + 1);
+        ctx.globalAlpha = 1;
+      }
     }
     ctx.textAlign = 'left';
   }
@@ -862,9 +937,16 @@
 
   // ------------------------------------------------------------ démarrage
 
-  RLSPR.build();
-  bindUi();
-  RLnet.connect();
-  requestAnimationFrame(loop);
+  // les assets Twemoji doivent être chargés avant le premier rendu
+  function start() {
+    bindUi();
+    RLnet.connect();
+    requestAnimationFrame(loop);
+  }
+
+  RLSPR.build().then(start).catch((e) => {
+    console.error('Chargement des assets :', e);
+    start();   // les tuiles procédurales restent jouables
+  });
 
 })();

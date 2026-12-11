@@ -18,14 +18,14 @@
     <!-- Page : accueil -->
     <div class="panel title-panel" id="menu-main">
       <div class="logo-wrap">
-        <canvas id="logo-canvas" width="48" height="32"></canvas>
+        <canvas id="logo-canvas" width="64" height="64"></canvas>
         <h1>ROYALTY&nbsp;LORD</h1>
       </div>
       <p class="tagline">Une ère de 20 minutes. Bâtissez, récoltez, écrasez vos rivaux.</p>
       <button id="btn-menu-play" class="btn primary">Jouer</button>
       <button id="btn-menu-multi" class="btn">Multijoueur</button>
       <button id="btn-menu-help" class="btn">Comment jouer ?</button>
-      <p class="menu-footer">Partie rapide inspirée de Northgard et OpenFront</p>
+      <p class="menu-footer">Partie rapide inspirée de Northgard et OpenFront<br>Icônes : Twemoji (CC-BY 4.0)</p>
     </div>
 
     <!-- Page : jouer -->
@@ -72,6 +72,8 @@
         <p>L'ère traverse 4 saisons de 5 minutes : Printemps (récoltes +10&nbsp;%), Été (normal), Automne (-15&nbsp;%) et <b>Hiver (-50&nbsp;%)</b>. Constituez des réserves avant l'hiver !</p>
         <h3>Le score</h3>
         <p>Habitants, soldats, bâtiments, or et <b>couronnes</b> (châteaux détruits) rapportent des points. Surveillez le classement à droite.</p>
+        <h3>La guerre</h3>
+        <p>Recrutez des soldats (caserne + bouton ⚔), puis <b>cliquez le château ennemi</b> : réglez le nombre de soldats et envoyez l'assaut ⚔. La ligne d'un rival dans le classement centre la caméra sur lui.</p>
         <h3>Commandes</h3>
         <p>ZQSD / WASD / flèches : caméra &bull; molette : zoom &bull; Espace : château</p>
         <p>Clic sur une tuile : construire &bull; clic droit / Échap : annuler &bull; bouton <b>Menu</b> : pause et retour au menu</p>
@@ -83,13 +85,13 @@
   <div id="hud" hidden>
     <div id="topbar" class="panel">
       <span class="kingdom-badge"><span id="kb-color" class="dot"></span><span id="kb-name">Royaume</span></span>
-      <span class="res" id="res-food"><canvas class="res-icon" data-icon="food" width="12" height="12"></canvas><b>0</b><i id="rate-food"></i></span>
-      <span class="res" id="res-wood"><canvas class="res-icon" data-icon="wood" width="12" height="12"></canvas><b>0</b><i id="rate-wood"></i></span>
-      <span class="res" id="res-stone"><canvas class="res-icon" data-icon="stone" width="12" height="12"></canvas><b>0</b><i id="rate-stone"></i></span>
-      <span class="res" id="res-gold"><canvas class="res-icon" data-icon="gold" width="12" height="12"></canvas><b>0</b><i id="rate-gold"></i></span>
-      <span class="res" id="res-pop"><canvas class="res-icon" data-icon="pop" width="12" height="12"></canvas><b>0/0</b></span>
-      <span class="res" id="res-soldiers"><canvas class="res-icon" data-icon="sword" width="12" height="12"></canvas><b>0/0</b></span>
-      <span class="res" id="res-score"><canvas class="res-icon" data-icon="crown" width="12" height="12"></canvas><b id="score-val">0</b><i>pts</i></span>
+      <span class="res" id="res-food"><img class="res-icon" data-icon="food" alt=""><b>0</b><i id="rate-food"></i></span>
+      <span class="res" id="res-wood"><img class="res-icon" data-icon="wood" alt=""><b>0</b><i id="rate-wood"></i></span>
+      <span class="res" id="res-stone"><img class="res-icon" data-icon="stone" alt=""><b>0</b><i id="rate-stone"></i></span>
+      <span class="res" id="res-gold"><img class="res-icon" data-icon="gold" alt=""><b>0</b><i id="rate-gold"></i></span>
+      <span class="res" id="res-pop"><img class="res-icon" data-icon="pop" alt=""><b>0/0</b></span>
+      <span class="res" id="res-soldiers"><img class="res-icon" data-icon="sword" alt=""><b>0/0</b></span>
+      <span class="res" id="res-score"><img class="res-icon" data-icon="crown" alt=""><b id="score-val">0</b><i>pts</i></span>
     </div>
 
     <div id="clock" class="panel" hidden>
@@ -100,24 +102,24 @@
     <button id="btn-pause" class="btn small">Menu</button>
 
     <div id="war-panel" class="panel">
-      <h2>Royaumes</h2>
       <div id="war-targets"></div>
-      <div id="war-controls" hidden>
-        <p id="war-target-name"></p>
-        <label>Soldats : <b id="war-units-label">1</b></label>
-        <input id="war-units" type="range" min="1" max="1" value="1">
-        <button id="btn-attack" class="btn danger">Attaquer !</button>
-      </div>
-      <button id="btn-recruit" class="btn small">Recruter un soldat</button>
+      <button id="btn-recruit" class="btn small"></button>
+    </div>
+
+    <!-- guerre simple : ouvert au clic sur un château ennemi -->
+    <div id="attack-bar" class="panel" hidden>
+      <span id="attack-dot" class="dot"></span>
+      <b id="attack-name">Cible</b>
+      <img class="aicon" data-icon="sword" alt="">
+      <input id="attack-units" type="range" min="1" max="1" value="1">
+      <b id="attack-units-label">1</b>
+      <button id="btn-send-attack" class="btn danger small" title="Envoyer l'attaque">
+        <img class="aicon" data-icon="sword" alt="Attaquer">
+      </button>
     </div>
 
     <div id="toolbar" class="panel">
       <div id="build-buttons"></div>
-    </div>
-
-    <div id="eventlog" class="panel">
-      <h2>Chronique</h2>
-      <ul id="event-list"></ul>
     </div>
 
     <canvas id="minimap" width="160" height="160"></canvas>
