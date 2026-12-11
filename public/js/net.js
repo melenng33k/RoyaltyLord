@@ -9,7 +9,7 @@
  * Au chargement, on tente d'abord le serveur sur le même hôte ; s'il ne
  * répond pas (site statique type GitHub Pages), le jeu bascule tout seul
  * en mode solo. L'adresse d'un serveur distant peut être saisie depuis
- * l'écran titre (« ou multijoueur »).
+ * la page « Multijoueur » du menu.
  */
 (function () {
 
@@ -155,5 +155,6 @@
   RLnet.connect = connect;
   RLnet.startMulti = startMulti;
   RLnet.startSolo = startSolo;
+  RLnet.stopTransport = stopTransport;
   RLnet.send = send;
 })();
