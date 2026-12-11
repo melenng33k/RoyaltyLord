@@ -38,6 +38,7 @@
     armyLerp: new Map(),       // id du royaume -> {x, y}
     lastCastle: '',
     dead: false,
+    endShown: false,
     miniTerrain: null
   };
 
@@ -85,7 +86,8 @@
   // partie multijoueur (serveur) ne se marchent pas dessus.
 
   function sessionKey() {
-    return RLnet.mode === 'solo' ? 'royaltylord.session.solo' : 'royaltylord.session';
+    // v2 : la session solo change avec le nouveau format de partie (20 min)
+    return RLnet.mode === 'solo' ? 'royaltylord.session.solo2' : 'royaltylord.session';
   }
 
   function readSession() {
@@ -116,6 +118,7 @@
     state.colors = m.colors;
     state.kingdoms.clear();
     for (const k of m.kingdoms) state.kingdoms.set(k.id, k);
+    state.armyLerp.clear();
     state.me = m.you;
     state.selfId = m.you.id;
     rebuildOccupancy();
@@ -126,14 +129,18 @@
     RLUI.showTitle(false);
     RLUI.showHud(true);
     RLUI.showDeath(false);
+    RLUI.showEnd(false);
+    RLUI.showPause(false);
     state.dead = false;
+    state.endShown = false;
     saveSession(state.me);
     centerOnCastle();
     state.lastCastle = keyOf(state.me.castle.x, state.me.castle.y);
     state.connected = true;
     RLUI.toast('Bienvenue au royaume ' + state.me.name + ' !', false);
     // application immédiate de l'état courant
-    applyState({ you: m.you, kingdoms: m.kingdoms, events: m.events });
+    applyState({ you: m.you, kingdoms: m.kingdoms, events: m.events,
+                timeLeft: m.timeLeft, season: m.season, gameOver: m.gameOver });
   }
 
   function applyState(m) {
@@ -144,8 +151,24 @@
     rebuildOccupancy();
     RLUI.updateTopbar(state.me);
     RLUI.updateWarPanel(Array.from(state.kingdoms.values()), state.selfId);
+    if (m.timeLeft !== undefined) RLUI.updateClock(m.timeLeft, m.season);
     if (m.events) RLUI.renderEvents(m.events);
-    // mort / renaissance
+
+    // fin de partie : écran de bilan (classement final)
+    if (m.gameOver) {
+      if (!state.endShown) {
+        state.endShown = true;
+        RLUI.showDeath(false);
+        RLUI.showEnd(m.gameOver, state.selfId);
+      }
+      return;
+    }
+    if (state.endShown) {
+      state.endShown = false;
+      RLUI.showEnd(false);
+    }
+
+    // élimination (multijoueur : la partie continue sans vous)
     if (state.me && !state.me.alive && !state.dead) {
       state.dead = true;
       RLUI.showDeath(true);
@@ -166,6 +189,7 @@
 
   function handleError(m) {
     if (!state.connected) {
+      RLUI.showTitle(true);
       RLUI.titleError(m.msg);
     } else {
       RLUI.toast(m.msg, false);
@@ -185,15 +209,16 @@
 
   RLnet.onOpen = () => {
     RLUI.titleError(null);
-    const note = document.getElementById('solo-note');
-    if (note) note.hidden = RLnet.mode !== 'solo';
-    // reprise automatique d'une session sauvegardée (selon le mode)
-    const sess = readSession();
-    if (sess && sess.kingdomId && sess.secret) {
-      RLnet.send({ type: 'join', kingdomId: sess.kingdomId, secret: sess.secret });
-    } else {
-      RLUI.showTitle(true);
+    if (RLnet.mode === 'multi') {
+      // multijoueur : reprise automatique de la session du serveur
+      const sess = readSession();
+      if (sess && sess.kingdomId && sess.secret) {
+        RLnet.send({ type: 'join', kingdomId: sess.kingdomId, secret: sess.secret });
+        return;
+      }
     }
+    // sinon : menu principal (le joueur choisit de fonder ou de reprendre)
+    RLUI.showTitle(true);
   };
 
   RLnet.onClose = () => {
@@ -206,6 +231,65 @@
 
   // ------------------------------------------------------------ écrans
 
+  // Menu pause ouvert en jeu (solo : la partie est réellement en pause).
+  function openPause() {
+    if (!state.connected) return;
+    RLUI.showQuitConfirm(false);
+    RLUI.setPauseNote(RLnet.mode === 'solo'
+      ? 'La partie est en pause.'
+      : 'La partie continue pendant que ce menu est ouvert.');
+    RLUI.showPause(true);
+    if (RLnet.mode === 'solo') RLnet.send({ type: 'pause', paused: true });
+  }
+
+  function closePause() {
+    RLUI.showPause(false);
+    RLUI.showQuitConfirm(false);
+    if (RLnet.mode === 'solo' && state.connected) RLnet.send({ type: 'pause', paused: false });
+  }
+
+  function resetClientState() {
+    state.connected = false;
+    state.world = null;
+    state.me = null;
+    state.kingdoms.clear();
+    state.dead = false;
+    state.endShown = false;
+    state.selBuild = null;
+    state.armyLerp.clear();
+  }
+
+  // Retour au menu principal : la partie est laissée telle quelle
+  // (sauvegardée en solo, toujours vivante côté serveur en multijoueur).
+  function quitToMenu() {
+    if (RLnet.mode === 'solo' && state.connected) {
+      try { RLnet.send({ type: 'pause', paused: false }); } catch (e) { /* ignore */ }
+    }
+    RLnet.stopTransport();
+    resetClientState();
+    RLUI.showPause(false);
+    RLUI.showQuitConfirm(false);
+    RLUI.showEnd(false);
+    RLUI.showDeath(false);
+    RLUI.showHud(false);
+    RLUI.showTitle(true);
+    // relance le transport par défaut (solo sur un site statique)
+    RLnet.connect();
+  }
+
+  // « Rejouer » depuis l'écran de fin : nouvelle ère en solo,
+  // nouveau royaume en multijoueur.
+  function replayGame() {
+    const name = (state.me && state.me.name) || 'Royaume sans nom';
+    if (RLnet.mode === 'solo') {
+      RLnet.send({ type: 'restart', name });
+    } else {
+      RLnet.send({ type: 'join', name });
+    }
+    state.endShown = false;
+    RLUI.showEnd(false);
+  }
+
   function bindUi() {
     RLUI.paintIcons();
     RLUI.drawLogo();
@@ -214,14 +298,20 @@
     const input = document.getElementById('player-name');
     const found = document.getElementById('btn-found');
     const resume = document.getElementById('btn-resume');
+    const soloNote = document.getElementById('solo-note');
 
+    // « Fonder » : en solo on repart d'une nouvelle ère ; en multijoueur
+    // on crée simplement un royaume sur le serveur.
     found.addEventListener('click', () => {
       const name = (input.value || '').trim() || 'Royaume sans nom';
-      if (!RLnet.send({ type: 'join', name })) {
+      const msg = RLnet.mode === 'solo'
+        ? { type: 'restart', name }
+        : { type: 'join', name };
+      if (!RLnet.send(msg)) {
         // transport pas encore prêt (détection du serveur en cours) : réessai
         RLUI.titleError('Connexion en cours, réessayez dans un instant...');
         setTimeout(() => {
-          if (RLnet.send({ type: 'join', name })) RLUI.titleError(null);
+          if (RLnet.send(msg)) RLUI.titleError(null);
         }, 1800);
       }
     });
@@ -229,23 +319,32 @@
       if (e.key === 'Enter') found.click();
     });
 
-    let hasSession = false;
-    try {
-      hasSession = !!(localStorage.getItem('royaltylord.session') || localStorage.getItem('royaltylord.session.solo'));
-    } catch (e) { /* ignore */ }
-    if (hasSession) {
-      resume.hidden = false;
-      resume.addEventListener('click', () => {
-        const sess = readSession();
-        if (sess) {
-          RLnet.send({ type: 'join', kingdomId: sess.kingdomId, secret: sess.secret });
-        } else {
-          RLUI.titleError('Aucune partie sauvegardée pour ce mode.');
-        }
-      });
+    // « Reprendre » : visible seulement si une partie existe pour ce mode
+    function refreshResume() {
+      const sess = readSession();
+      resume.hidden = !(sess && sess.kingdomId && sess.secret);
+      if (soloNote) soloNote.hidden = RLnet.mode !== 'solo';
     }
+    refreshResume();
+    resume.addEventListener('click', () => {
+      const sess = readSession();
+      if (sess && sess.kingdomId && sess.secret) {
+        RLnet.send({ type: 'join', kingdomId: sess.kingdomId, secret: sess.secret });
+      } else {
+        RLUI.titleError('Aucune partie sauvegardée pour ce mode.');
+      }
+    });
 
-    // formulaire « ou multijoueur » : rejoindre un serveur explicite
+    // navigation du menu principal (pages avec boutons Retour)
+    const menuGo = (page) => { if (page === 'play') refreshResume(); RLUI.showMenuPage(page); };
+    document.getElementById('btn-menu-play').addEventListener('click', () => menuGo('play'));
+    document.getElementById('btn-menu-multi').addEventListener('click', () => menuGo('multi'));
+    document.getElementById('btn-menu-help').addEventListener('click', () => menuGo('help'));
+    document.querySelectorAll('#title-screen .back-btn').forEach((b) => {
+      b.addEventListener('click', () => { RLUI.titleError(null); RLUI.showMenuPage('main'); });
+    });
+
+    // page multijoueur : rejoindre un serveur explicite
     const serverUrl = document.getElementById('server-url');
     const joinServer = document.getElementById('btn-join-server');
     if (serverUrl && joinServer) {
@@ -263,13 +362,35 @@
       });
     }
 
+    // menu pause (en jeu)
+    document.getElementById('btn-pause').addEventListener('click', openPause);
+    document.getElementById('btn-resume-game').addEventListener('click', closePause);
+    document.getElementById('btn-quit-game').addEventListener('click', () => RLUI.showQuitConfirm(true));
+    document.getElementById('btn-quit-no').addEventListener('click', () => RLUI.showQuitConfirm(false));
+    document.getElementById('btn-quit-yes').addEventListener('click', quitToMenu);
+    document.getElementById('btn-pause-help').addEventListener('click', () => {
+      const box = document.getElementById('pause-help-box');
+      if (box) box.hidden = !box.hidden;
+    });
+
+    // écran de fin de partie
+    document.getElementById('btn-end-replay').addEventListener('click', replayGame);
+    document.getElementById('btn-end-menu').addEventListener('click', quitToMenu);
+
+    // élimination en multijoueur : regarder la suite ou quitter
+    document.getElementById('btn-spectate').addEventListener('click', () => RLUI.showDeath(false));
+    document.getElementById('btn-death-menu').addEventListener('click', quitToMenu);
+
     RLUI.onBuildSelected = (type) => { state.selBuild = type; };
     RLUI.onAttack = (targetId, units) => RLnet.send({ type: 'attack', target: targetId, units });
     RLUI.onRecruit = () => RLnet.send({ type: 'recruit' });
-    RLUI.onRecolonize = () => RLnet.send({ type: 'recolonize' });
 
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape') RLUI.cancelBuild();
+      if (e.code === 'Escape') {
+        const pauseOpen = !document.getElementById('pause-screen').hidden;
+        if (pauseOpen) closePause();
+        else RLUI.cancelBuild();
+      }
       state.keys.add(e.code);
       if (e.code === 'Space' && state.me) {
         e.preventDefault();
