@@ -7,7 +7,7 @@ des soldats et envoyez vos armées écraser les châteaux voisins.
 
 ## Jouer en ligne (GitHub Pages)
 
-Le jeu est publié automatiquement à l'adresse :
+Le jeu est jouable directement à l'adresse :
 
     https://melenng33k.github.io/RoyaltyLord/
 
@@ -111,9 +111,6 @@ Définissez la variable `PORT` si la plateforme l'exige, puis lancez `npm start`
 Exposé en https, le serveur répond aussi en `wss://` et peut être rejoint depuis
 le site GitHub Pages.
 
-Le site GitHub Pages, lui, est servi directement depuis la racine de la branche
-`main` : chaque push met le jeu en ligne à jour, sans rien configurer.
-
 ## Commandes
 
 | Action | Contrôle |
@@ -141,12 +138,13 @@ public/
   js/net.js       transport réseau (WebSocket multijoueur / moteur solo)
   js/ui.js        HUD, construction, guerre, chronique
   js/game.js      moteur de rendu top-down, caméra, interactions
+index.html   redirection vers public/ (GitHub Pages sert la racine du dépôt)
+.nojekyll
 ```
 
-À la racine du dépôt se trouve la **version en ligne** servie par GitHub
-Pages (index.html, css/, js/, .nojekyll) : copie conforme du dossier
-`public/`. Le serveur Node.js sert `public/`, GitHub Pages sert la racine —
-d'après le même modèle que le dépôt Parallel-Worlds.
+Le dossier `public/` est la **source unique du jeu** : le serveur Node.js le
+sert sur `http://localhost:3000` et GitHub Pages le sert tel quel à
+l'adresse ci-dessus (l'`index.html` racine y redirige simplement).
 
 Le serveur fait autorité : les clients n'envoient que des intentions
 (`join`, `build`, `recruit`, `attack`, `recolonize`) et reçoivent l'état du
