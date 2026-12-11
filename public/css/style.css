@@ -84,7 +84,7 @@ html, body {
 }
 
 .logo-wrap { display: flex; align-items: center; justify-content: center; gap: 14px; margin-bottom: 6px; }
-#logo-canvas { image-rendering: pixelated; width: 56px; height: 37px; }
+#logo-canvas { width: 52px; height: 52px; }
 
 .title-panel h1 {
   font-family: 'Press Start 2P', monospace;
@@ -193,14 +193,14 @@ html, body {
 .res { display: flex; align-items: center; gap: 5px; font-size: 21px; color: #3a2c1e; }
 .res b { font-weight: normal; min-width: 30px; text-align: left; }
 .res i { font-size: 15px; color: #7d5a32; font-style: normal; }
-.res-icon { image-rendering: pixelated; width: 18px; height: 18px; }
+.res-icon { width: 18px; height: 18px; }
 
-/* panneau guerre */
+/* panneau royaumes (classement compact) */
 #war-panel {
   position: absolute;
   top: 76px;
   right: 10px;
-  width: 240px;
+  width: 225px;
   max-height: calc(100vh - 260px);
   display: flex;
   flex-direction: column;
@@ -211,7 +211,7 @@ html, body {
 .war-target {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   padding: 4px 8px;
   border: 2px solid transparent;
   border-radius: 6px;
@@ -220,15 +220,40 @@ html, body {
   color: #4a3420;
 }
 .war-target:hover { background: rgba(255,255,255,.35); }
-.war-target.selected { border-color: #8a5a33; background: rgba(255,255,255,.45); }
 .war-target .dot { flex: none; }
-.war-target small { margin-left: auto; font-size: 15px; color: #7d5a32; }
+.war-target img.wico { width: 14px; height: 14px; }
+.war-target .winfo { margin-left: auto; display: flex; align-items: center; gap: 4px; font-size: 15px; color: #7d5a32; }
+.war-target .winfo b { font-weight: normal; }
+.war-target .winfo .crown-count { color: #8a6a10; }
 .war-target.dead { opacity: .45; text-decoration: line-through; cursor: default; }
 
-#war-controls p { font-size: 19px; color: #6b3f1f; margin-bottom: 4px; }
-#war-controls label { font-size: 18px; display: block; }
-#war-units { width: 100%; accent-color: #9e2f22; margin: 6px 0; }
-#btn-attack { width: 100%; margin-bottom: 8px; }
+/* bouton recruter : icônes plutôt que texte */
+#btn-recruit { display: flex; align-items: center; justify-content: center; gap: 5px; }
+#btn-recruit img.wico { width: 16px; height: 16px; }
+#btn-recruit .rcost { display: flex; align-items: center; gap: 3px; font-size: 15px; color: #ffd9a0; }
+#btn-recruit .rcost img { width: 13px; height: 13px; }
+#btn-recruit .rcost b { font-weight: normal; }
+#btn-recruit.unaffordable .rcost { color: #ffb0a0; }
+
+/* barre d'attaque (ouverte au clic sur un château ennemi) */
+#attack-bar {
+  position: absolute;
+  bottom: 122px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 8px 14px;
+  z-index: 25;
+}
+#attack-bar .dot { flex: none; }
+#attack-name { font-size: 21px; color: #5a3a22; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#attack-bar img.aicon { width: 20px; height: 20px; }
+#attack-bar input[type=range] { width: 150px; accent-color: #9e2f22; }
+#attack-units-label { font-size: 20px; color: #5a3a22; min-width: 26px; text-align: center; }
+#btn-send-attack { padding: 4px 10px; }
+#btn-send-attack img { display: block; }
 
 /* barre de construction */
 #toolbar {
@@ -256,10 +281,11 @@ html, body {
 }
 .build-btn:hover { filter: brightness(1.08); }
 .build-btn.selected { outline: 3px solid #f2c14e; background: linear-gradient(180deg, #ffe9b0 0%, #f2c14e 100%); }
-.build-btn canvas { image-rendering: pixelated; display: block; margin: 0 auto; }
+.build-btn img.bimg { display: block; margin: 0 auto; width: 44px; height: 44px; }
 .build-btn .bname { font-size: 16px; display: block; }
 .build-btn .bcost { font-size: 14px; color: #7d5a32; display: block; line-height: 1.05; }
 .build-btn.unaffordable .bcost { color: #b03020; }
+.build-btn.unaffordable img.bimg { filter: grayscale(.55) opacity(.8); }
 .build-btn .bdesc {
   display: none;
   position: absolute;
@@ -276,21 +302,6 @@ html, body {
   z-index: 30;
 }
 .build-btn:hover .bdesc { display: block; }
-
-/* journal */
-#eventlog {
-  position: absolute;
-  left: 10px;
-  bottom: 10px;
-  width: 320px;
-  max-height: 200px;
-  display: flex;
-  flex-direction: column;
-  opacity: .95;
-}
-#event-list { list-style: none; overflow-y: auto; flex: 1; }
-#event-list li { font-size: 17px; color: #4a3420; border-bottom: 1px dashed #d9b87a; padding: 2px 0; }
-#event-list li.major { color: #9e2f22; font-weight: bold; }
 
 /* minimap */
 #minimap {
@@ -378,8 +389,7 @@ html, body {
 #clock {
   position: absolute;
   top: 10px;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 96px;          /* à gauche du bouton Menu, jamais sous le topbar */
   text-align: center;
   padding: 4px 18px;
   display: flex;
@@ -458,4 +468,3 @@ html, body {
 /* classement (panneau Royaumes) */
 .war-target.me { border-color: #f2c14e; background: rgba(255,255,255,.35); cursor: default; }
 .war-target.me:hover { background: rgba(255,255,255,.35); }
-.war-target .crown-count { font-size: 14px; color: #8a6a10; }

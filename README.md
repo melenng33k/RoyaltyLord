@@ -48,9 +48,10 @@ Démarrage en une commande (aucune dépendance) :
 | Caserne | permet de recruter jusqu'à 10 soldats (par caserne) | 50 bois, 25 pierre |
 
 ### Guerre
-- Recrutez des soldats à la caserne (18 nourriture + 6 or chacun).
-- Envoyez une armée marcher sur le royaume d'un rival : toute l'île la voit
-  traverser la carte tuile par tuile.
+- Recrutez des soldats à la caserne (14 nourriture + 5 or chacun), avec le bouton ⚔ du panneau « Royaumes ».
+- Guerre ultra simple : **cliquez le château ennemi** (curseur de visée),
+  réglez le nombre de soldats et envoyez l'assaut ⚔. L'île entière voit
+  l'armée traverser la carte tuile par tuile.
 - Bataille contre les défenseurs (avantage au défenseur), puis **sac du
   château** si plus personne ne résiste : 30 % des ressources sont pillées.
 - Un château tombé à 0 point de vie détruit le royaume : son propriétaire
@@ -60,7 +61,7 @@ Démarrage en une commande (aucune dépendance) :
 
 ### Mode solo (en ligne, sans serveur)
 - Moteur de jeu embarqué identique au serveur : économie, population,
-  guerre et chronique fonctionnent entièrement dans le navigateur.
+  guerre et annonces fonctionnent entièrement dans le navigateur.
 - Trois royaumes rivaux pilotés par l'IA : ils construisent, recrutent
   et partent en campagne dès que leur armée est prête.
 - Sauvegarde automatique de la partie dans le navigateur et reprise
@@ -75,14 +76,14 @@ Démarrage en une commande (aucune dépendance) :
 - Reprise de session : fermez l'onglet, revenez, et bouton
   « Reprendre mon royaume » — votre trône vous attend (et si votre château
   est tombé pendant votre absence, la recolonisation est immédiate).
-- Journal partagé (« Chronique ») : constructions, batailles, pillages,
-  châteaux tombés... tout est annoncé à tous les joueurs.
+- Annonces partagées (toasts, en toute sobriété) : château attaqué,
+  château tombé, famine. Rien d'autre.
 
 ### Présentation
-- Tout le pixel art est **généré par code** (aucune image externe) :
-  tuiles animées (eau, fleurs), arbres au vent, château à tours et
-  créneaux, bannières aux couleurs de chaque royaume, villageois qui
-  flânent, soldats en patrouille, armées en marche, étincelles de bataille.
+- Sol pixel art **généré par code** (tuiles animées, fleurs, écume,
+  drapeaux aux couleurs des royaumes) ; bâtiments, arbres, personnages
+  et icônes en assets **Twemoji** vectoriels, avec anneaux de couleur
+  sous chaque unité, armées en marche et explosion de bataille.
 - Interface façon Stardew Valley : panneaux bois, mini-carte, bulles
   d'aide, toasts d'annonces, fantôme de construction vert/rouge.
 
@@ -120,7 +121,8 @@ le site GitHub Pages.
 | Zoom | Molette |
 | Construire | bouton dans la barre du bas, puis clic sur une tuile verte |
 | Annuler le placement | clic droit ou Échap |
-| Recruter / attaquer | panneau « Guerre » à droite |
+| Recruter | bouton ⚔ du panneau « Royaumes » à droite |
+| Attaquer | clic sur le château ennemi (curseur ⌖), régler le curseur puis envoyer ⚔ |
 
 ## Architecture
 
@@ -133,10 +135,10 @@ server/
 public/
   index.html      page unique (jeu + interface)
   css/style.css   thème médiéval pixel
-  js/sprites.js   pixel art généré par code (tuiles, bâtiments, personnages)
+  js/sprites.js   tuiles pixel art par code + assets Twemoji (CDN)
   js/engine.js    moteur solo : portage navigateur de la logique serveur + IA
   js/net.js       transport réseau (WebSocket multijoueur / moteur solo)
-  js/ui.js        HUD, construction, guerre, chronique
+  js/ui.js        HUD, construction, guerre (barre d'attaque), toasts
   js/game.js      moteur de rendu top-down, caméra, interactions
 index.html   redirection vers public/ (GitHub Pages sert la racine du dépôt)
 .nojekyll
@@ -158,6 +160,15 @@ côté serveur.
 - `ARMY_SPEED` / `BATTLE_SECONDS` : vitesse des armées et durée des batailles
 - `BUILDINGS` : coûts, production, points de vie de chaque bâtiment
 - `SOLDIER_COST` : coût d'un soldat
+
+## Crédits
+
+Les graphismes du jeu (bâtiments, arbres, personnages, icônes d'interface)
+sont des emoji **Twemoji** (projet https://github.com/jdecked/twemoji),
+chargés en SVG vectoriel depuis le CDN jsdelivr avec repli sur une seconde
+source. Le sol (tuiles, eau, drapeaux) reste du pixel art généré par code.
+**Twemoji est distribué sous licence CC-BY 4.0** — crédit obligatoire,
+également affiché sur l'écran titre du jeu.
 
 ## Licence
 
