@@ -80,9 +80,25 @@
 
   // ------------------------------------------------------------ protocole
 
+  // ------------------------------------------------------------ sessions
+  // Clé de session selon le mode : une partie solo (GitHub Pages) et une
+  // partie multijoueur (serveur) ne se marchent pas dessus.
+
+  function sessionKey() {
+    return RLnet.mode === 'solo' ? 'royaltylord.session.solo' : 'royaltylord.session';
+  }
+
+  function readSession() {
+    try {
+      return JSON.parse(localStorage.getItem(sessionKey()));
+    } catch (e) {
+      return null;
+    }
+  }
+
   function saveSession(you) {
     try {
-      localStorage.setItem('royaltylord.session', JSON.stringify({ kingdomId: you.id, secret: you.secret }));
+      localStorage.setItem(sessionKey(), JSON.stringify({ kingdomId: you.id, secret: you.secret }));
     } catch (e) { /* ignore */ }
   }
 
@@ -168,9 +184,11 @@
   };
 
   RLnet.onOpen = () => {
-    // reprise automatique d'une session sauvegardée
-    let sess = null;
-    try { sess = JSON.parse(localStorage.getItem('royaltylord.session')); } catch (e) { /* ignore */ }
+    RLUI.titleError(null);
+    const note = document.getElementById('solo-note');
+    if (note) note.hidden = RLnet.mode !== 'solo';
+    // reprise automatique d'une session sauvegardée (selon le mode)
+    const sess = readSession();
     if (sess && sess.kingdomId && sess.secret) {
       RLnet.send({ type: 'join', kingdomId: sess.kingdomId, secret: sess.secret });
     } else {
@@ -179,7 +197,11 @@
   };
 
   RLnet.onClose = () => {
-    if (state.connected) RLUI.showNetError();
+    if (state.connected) {
+      RLUI.showNetError();
+    } else {
+      RLUI.titleError('Serveur introuvable : vérifiez l\'adresse, ou lancez-le (node server/index.js).');
+    }
   };
 
   // ------------------------------------------------------------ écrans
@@ -195,21 +217,49 @@
 
     found.addEventListener('click', () => {
       const name = (input.value || '').trim() || 'Royaume sans nom';
-      if (!RLnet.send({ type: 'join', name })) RLUI.titleError('Connexion au serveur en cours...');
+      if (!RLnet.send({ type: 'join', name })) {
+        // transport pas encore prêt (détection du serveur en cours) : réessai
+        RLUI.titleError('Connexion en cours, réessayez dans un instant...');
+        setTimeout(() => {
+          if (RLnet.send({ type: 'join', name })) RLUI.titleError(null);
+        }, 1800);
+      }
     });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') found.click();
     });
 
     let hasSession = false;
-    try { hasSession = !!localStorage.getItem('royaltylord.session'); } catch (e) { /* ignore */ }
+    try {
+      hasSession = !!(localStorage.getItem('royaltylord.session') || localStorage.getItem('royaltylord.session.solo'));
+    } catch (e) { /* ignore */ }
     if (hasSession) {
       resume.hidden = false;
       resume.addEventListener('click', () => {
-        try {
-          const sess = JSON.parse(localStorage.getItem('royaltylord.session'));
-          if (sess) RLnet.send({ type: 'join', kingdomId: sess.kingdomId, secret: sess.secret });
-        } catch (e) { /* ignore */ }
+        const sess = readSession();
+        if (sess) {
+          RLnet.send({ type: 'join', kingdomId: sess.kingdomId, secret: sess.secret });
+        } else {
+          RLUI.titleError('Aucune partie sauvegardée pour ce mode.');
+        }
+      });
+    }
+
+    // formulaire « ou multijoueur » : rejoindre un serveur explicite
+    const serverUrl = document.getElementById('server-url');
+    const joinServer = document.getElementById('btn-join-server');
+    if (serverUrl && joinServer) {
+      joinServer.addEventListener('click', () => {
+        const url = (serverUrl.value || '').trim();
+        if (!/^wss?:\/\//i.test(url)) {
+          RLUI.titleError('Adresse invalide : elle doit commencer par ws:// ou wss://');
+          return;
+        }
+        RLUI.titleError('Connexion à ' + url + ' ...');
+        RLnet.startMulti(url);
+      });
+      serverUrl.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') joinServer.click();
       });
     }
 

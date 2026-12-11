@@ -63,7 +63,7 @@
 
   function updateTopbar(you) {
     if (!you) return;
-    el('kb-name').textContent = you.name;
+    el('kb-name').textContent = you.name + (window.RLnet && window.RLnet.mode === 'solo' ? ' · solo' : '');
     el('kb-color').style.background = you.color;
     setRes('food', you.res.food, fmtRate(you.rates ? you.rates.food : null));
     setRes('wood', you.res.wood, fmtRate(you.rates ? you.rates.wood : null));
@@ -74,7 +74,7 @@
     el('res-crowns').querySelector('b').textContent = you.crowns;
     UI.mySoldiers = you.soldiers;
 
-    // boutons de construction : grisés si trop cher
+    // boutons de construction : grises si trop cher
     document.querySelectorAll('.build-btn').forEach((b) => {
       const type = b.getAttribute('data-type');
       const def = UI.defs[type];
