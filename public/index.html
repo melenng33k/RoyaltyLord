@@ -12,20 +12,41 @@
 <body>
   <canvas id="game"></canvas>
 
-  <!-- Écran titre -->
-  <div id="title-screen" class="overlay">
-    <div class="panel title-panel">
+  <!-- ============ Menu principal (plusieurs pages, boutons Retour) ============ -->
+  <div id="title-screen" class="overlay" hidden>
+
+    <!-- Page : accueil -->
+    <div class="panel title-panel" id="menu-main">
       <div class="logo-wrap">
         <canvas id="logo-canvas" width="48" height="32"></canvas>
         <h1>ROYALTY&nbsp;LORD</h1>
       </div>
-      <p class="tagline">Fondez votre royaume, nourrissez votre peuple, écrasez vos rivaux.</p>
-      <p id="solo-note" class="solo-note" hidden>Mode solo : trois royaumes rivaux (IA) se disputent l'île avec vous. Votre partie est sauvegardée dans ce navigateur.</p>
+      <p class="tagline">Une ère de 20 minutes. Bâtissez, récoltez, écrasez vos rivaux.</p>
+      <button id="btn-menu-play" class="btn primary">Jouer</button>
+      <button id="btn-menu-multi" class="btn">Multijoueur</button>
+      <button id="btn-menu-help" class="btn">Comment jouer ?</button>
+      <p class="menu-footer">Partie rapide inspirée de Northgard et OpenFront</p>
+    </div>
+
+    <!-- Page : jouer -->
+    <div class="panel title-panel title-page" id="menu-play" hidden>
+      <div class="page-head">
+        <button class="btn small back-btn">&larr; Retour</button>
+        <h2>Jouer</h2>
+      </div>
+      <p id="solo-note" class="solo-note">Mode solo : trois royaumes rivaux (IA) se disputent l'île avec vous. Votre partie est sauvegardée dans ce navigateur.</p>
       <input id="player-name" type="text" maxlength="16" placeholder="Nom de votre royaume..." autocomplete="off">
       <button id="btn-found" class="btn primary">Fonder mon royaume</button>
       <button id="btn-resume" class="btn" hidden>Reprendre mon royaume</button>
       <p id="title-error" class="error-msg" hidden></p>
-      <div class="mode-sep"><span>ou multijoueur</span></div>
+    </div>
+
+    <!-- Page : multijoueur -->
+    <div class="panel title-panel title-page" id="menu-multi" hidden>
+      <div class="page-head">
+        <button class="btn small back-btn">&larr; Retour</button>
+        <h2>Multijoueur</h2>
+      </div>
       <div class="multi-box">
         <div class="multi-row">
           <input id="server-url" type="text" placeholder="ws://localhost:3000" autocomplete="off">
@@ -33,15 +54,32 @@
         </div>
         <p class="multi-hint">Nécessite le serveur du jeu (<b>node server/index.js</b>)<br>ou une adresse <b>wss://</b> depuis un site https.</p>
       </div>
+      <p id="multi-error" class="error-msg" hidden></p>
+    </div>
+
+    <!-- Page : aide -->
+    <div class="panel title-panel title-page" id="menu-help" hidden>
+      <div class="page-head">
+        <button class="btn small back-btn">&larr; Retour</button>
+        <h2>Comment jouer ?</h2>
+      </div>
       <div class="help-box">
+        <h3>L'ère — 20 minutes</h3>
+        <p>Chaque partie dure <b>20 minutes</b>. Deux façons de l'emporter :</p>
+        <p>&bull; <b>Domination</b> : détruisez tous les châteaux rivaux (ou survivez en dernier) et la victoire est immédiate ;</p>
+        <p>&bull; <b>Fin de l'ère</b> : au terme du chrono, le royaume au <b>score le plus élevé</b> l'emporte.</p>
+        <h3>Les saisons</h3>
+        <p>L'ère traverse 4 saisons de 5 minutes : Printemps (récoltes +10&nbsp;%), Été (normal), Automne (-15&nbsp;%) et <b>Hiver (-50&nbsp;%)</b>. Constituez des réserves avant l'hiver !</p>
+        <h3>Le score</h3>
+        <p>Habitants, soldats, bâtiments, or et <b>couronnes</b> (châteaux détruits) rapportent des points. Surveillez le classement à droite.</p>
         <h3>Commandes</h3>
-        <p>ZQSD / WASD / flèches : déplacer la caméra &bull; molette : zoom</p>
-        <p>Clic sur une tuile pour construire &bull; clic droit : annuler</p>
+        <p>ZQSD / WASD / flèches : caméra &bull; molette : zoom &bull; Espace : château</p>
+        <p>Clic sur une tuile : construire &bull; clic droit / Échap : annuler &bull; bouton <b>Menu</b> : pause et retour au menu</p>
       </div>
     </div>
   </div>
 
-  <!-- Interface de jeu -->
+  <!-- ============ Interface de jeu ============ -->
   <div id="hud" hidden>
     <div id="topbar" class="panel">
       <span class="kingdom-badge"><span id="kb-color" class="dot"></span><span id="kb-name">Royaume</span></span>
@@ -51,11 +89,18 @@
       <span class="res" id="res-gold"><canvas class="res-icon" data-icon="gold" width="12" height="12"></canvas><b>0</b><i id="rate-gold"></i></span>
       <span class="res" id="res-pop"><canvas class="res-icon" data-icon="pop" width="12" height="12"></canvas><b>0/0</b></span>
       <span class="res" id="res-soldiers"><canvas class="res-icon" data-icon="sword" width="12" height="12"></canvas><b>0/0</b></span>
-      <span class="res" id="res-crowns"><canvas class="res-icon" data-icon="crown" width="12" height="12"></canvas><b>0</b></span>
+      <span class="res" id="res-score"><canvas class="res-icon" data-icon="crown" width="12" height="12"></canvas><b id="score-val">0</b><i>pts</i></span>
     </div>
 
+    <div id="clock" class="panel" hidden>
+      <b id="clock-time">20:00</b>
+      <span id="clock-season">Printemps</span>
+    </div>
+
+    <button id="btn-pause" class="btn small">Menu</button>
+
     <div id="war-panel" class="panel">
-      <h2>Guerre</h2>
+      <h2>Royaumes</h2>
       <div id="war-targets"></div>
       <div id="war-controls" hidden>
         <p id="war-target-name"></p>
@@ -76,16 +121,56 @@
     </div>
 
     <canvas id="minimap" width="160" height="160"></canvas>
-    <div id="build-hint" hidden>Clic gauche : construire &bull; clic droit / Echap : annuler</div>
+    <div id="build-hint" hidden>Clic gauche : construire &bull; clic droit / Échap : annuler</div>
     <div id="toast-wrap"></div>
   </div>
 
-  <!-- Écran de défaite -->
+  <!-- ============ Menu pause (en jeu) ============ -->
+  <div id="pause-screen" class="overlay" hidden>
+    <div class="panel title-panel">
+      <h1 class="pause-title">Menu</h1>
+      <p id="pause-note" class="tagline">La partie est en pause.</p>
+      <button id="btn-resume-game" class="btn primary">Reprendre la partie</button>
+      <button id="btn-pause-help" class="btn">Comment jouer ?</button>
+      <div id="pause-help-box" hidden>
+        <div class="help-box">
+          <h3>Objectif</h3>
+          <p>Gagnez par <b>domination</b> (tous les châteaux rivaux détruits) ou, à la fin des <b>20 minutes</b>, avec le <b>score</b> le plus élevé.</p>
+          <p>Printemps +10&nbsp;% récoltes, Été normal, Automne -15&nbsp;%, Hiver -50&nbsp;%. Réservez avant l'hiver !</p>
+          <h3>Commandes</h3>
+          <p>ZQSD / flèches : caméra &bull; molette : zoom &bull; Espace : château</p>
+          <p>Clic : construire &bull; clic droit / Échap : annuler ou fermer ce menu</p>
+        </div>
+      </div>
+      <button id="btn-quit-game" class="btn danger">Retour au menu principal</button>
+      <div id="quit-confirm" hidden>
+        <p class="quit-text">Abandonner la partie ? Votre royaume restera sauvegardé.</p>
+        <div class="confirm-row">
+          <button id="btn-quit-yes" class="btn danger small">Oui, au menu</button>
+          <button id="btn-quit-no" class="btn small">Non, continuer</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ Écran de fin de partie ============ -->
+  <div id="end-screen" class="overlay" hidden>
+    <div class="panel title-panel">
+      <h1 id="end-title" class="victory">VICTOIRE !</h1>
+      <p id="end-sub" class="tagline"></p>
+      <ol id="end-standings"></ol>
+      <button id="btn-end-replay" class="btn primary">Rejouer</button>
+      <button id="btn-end-menu" class="btn">Menu principal</button>
+    </div>
+  </div>
+
+  <!-- ============ Élimination (partie multijoueur qui continue) ============ -->
   <div id="death-screen" class="overlay" hidden>
     <div class="panel title-panel">
       <h1 class="defeat">Votre château est tombé...</h1>
-      <p class="tagline">Les vautours tournent au-dessus de vos terres en ruine.</p>
-      <button id="btn-recolonize" class="btn primary">Fonder un nouveau royaume</button>
+      <p class="tagline">Les vautours tournent au-dessus de vos terres en ruine. Les autres royaumes, eux, continuent de se battre.</p>
+      <button id="btn-spectate" class="btn">Regarder la suite</button>
+      <button id="btn-death-menu" class="btn danger">Retour au menu</button>
     </div>
   </div>
 
