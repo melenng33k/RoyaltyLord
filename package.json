@@ -1,7 +1,7 @@
 {
   "name": "royaltylord",
   "version": "1.0.0",
-  "description": "Royaume médiéval multijoueur en pixel art - gestion, ressources, population et guerre. Style Stardew Valley, vue de dessus.",
+  "description": "Royaume médiéval en pixel art : multijoueur (serveur Node.js sans dépendance) ou solo contre l'IA, jouable en ligne via GitHub Pages.",
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js"
@@ -15,7 +15,8 @@
     "multiplayer",
     "kingdom",
     "war",
-    "game"
+    "game",
+    "solo"
   ],
   "license": "MIT"
 }

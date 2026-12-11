@@ -1,9 +1,25 @@
 # RoyaltyLord
 
-Jeu de gestion de royaume médiéval **multijoueur** en ligne, en **pixel art** avec une
-vue de dessus inspirée des jeux de ferme classiques (Stardew Valley). Fondez votre
-royaume sur un continent généré aléatoirement, nourrissez votre peuple, amassez bois,
-pierre et or, recrutez des soldats et envoyez vos armées écraser les châteaux voisins.
+Jeu de gestion de royaume médiéval en **pixel art** avec une vue de dessus inspirée
+des jeux de ferme classiques (Stardew Valley). Fondez votre royaume sur un continent
+généré aléatoirement, nourrissez votre peuple, amassez bois, pierre et or, recrutez
+des soldats et envoyez vos armées écraser les châteaux voisins.
+
+## Jouer en ligne (GitHub Pages)
+
+Le jeu est publié automatiquement à l'adresse :
+
+    https://melenng33k.github.io/RoyaltyLord/
+
+Cette version en ligne embarque un **mode solo** : le moteur de jeu complet
+tourne dans le navigateur et trois royaumes rivaux sont pilotés par l'IA
+(Ferbois, Hautepierre, Landes Noires). La partie est sauvegardée dans le
+navigateur — fermez l'onglet, revenez, et reprenez votre trône.
+
+Le mode **multijoueur** complet (jusqu'à 12 royaumes humains) se joue en
+lançant le serveur Node.js ci-dessous ; depuis le site en ligne, dépliez
+« ou multijoueur » et indiquez l'adresse du serveur (en `wss://` depuis un
+site https).
 
 ```
 Démarrage en une commande (aucune dépendance) :
@@ -42,6 +58,15 @@ Démarrage en une commande (aucune dépendance) :
   Chaque château renversé rapporte une **couronne**.
 - Les châteaux se régénèrent lentement quand la paix revient.
 
+### Mode solo (en ligne, sans serveur)
+- Moteur de jeu embarqué identique au serveur : économie, population,
+  guerre et chronique fonctionnent entièrement dans le navigateur.
+- Trois royaumes rivaux pilotés par l'IA : ils construisent, recrutent
+  et partent en campagne dès que leur armée est prête.
+- Sauvegarde automatique de la partie dans le navigateur et reprise
+  instantanée (« Reprendre mon royaume »).
+- Victoire royale quand tous les châteaux rivaux sont tombés.
+
 ### Multijoueur
 - Carte du monde unique de 96 x 96 tuiles (île avec océan, plages, prairies,
   forêts, terre sèche) partagée entre tous les royaumes (jusqu'à 12).
@@ -78,11 +103,16 @@ la même partie. Le port se configure avec la variable d'environnement `PORT` :
 PORT=8080 npm start
 ```
 
-## Déploiement en ligne
+## Déployer le serveur multijoueur
 
 Le serveur est un simple processus Node.js sans dépendance : il fonctionne tel
 quel sur Render, Railway, Fly.io, un VPS ou toute plateforme compatible Node.
 Définissez la variable `PORT` si la plateforme l'exige, puis lancez `npm start`.
+Exposé en https, le serveur répond aussi en `wss://` et peut être rejoint depuis
+le site GitHub Pages.
+
+Le site GitHub Pages, lui, est servi directement depuis la racine de la branche
+`main` : chaque push met le jeu en ligne à jour, sans rien configurer.
 
 ## Commandes
 
@@ -107,10 +137,16 @@ public/
   index.html      page unique (jeu + interface)
   css/style.css   thème médiéval pixel
   js/sprites.js   pixel art généré par code (tuiles, bâtiments, personnages)
-  js/net.js       client WebSocket + reconnexion automatique
+  js/engine.js    moteur solo : portage navigateur de la logique serveur + IA
+  js/net.js       transport réseau (WebSocket multijoueur / moteur solo)
   js/ui.js        HUD, construction, guerre, chronique
   js/game.js      moteur de rendu top-down, caméra, interactions
 ```
+
+À la racine du dépôt se trouve la **version en ligne** servie par GitHub
+Pages (index.html, css/, js/, .nojekyll) : copie conforme du dossier
+`public/`. Le serveur Node.js sert `public/`, GitHub Pages sert la racine —
+d'après le même modèle que le dépôt Parallel-Worlds.
 
 Le serveur fait autorité : les clients n'envoient que des intentions
 (`join`, `build`, `recruit`, `attack`, `recolonize`) et reçoivent l'état du
