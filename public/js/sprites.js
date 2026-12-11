@@ -2,11 +2,19 @@
 
 /*
  * RoyaltyLord - sprites du jeu.
- * - sol (tuiles, eau, écume) : pixel art généré par code ;
- * - bâtiments, arbres, personnages, icônes, effets : assets **Twemoji**
- *   (CC-BY 4.0) chargés en SVG vectoriel depuis le CDN jsdelivr (comme
- *   les polices Google déjà utilisées par le jeu), avec repli sur une
- *   seconde source et silence gracieux si aucune n'est joignable.
+ *
+ * Toutes les images viennent d'internet — aucune texture dessinée par code :
+ *  - tuiles de sol + sprites du monde (bâtiments, arbres, rochers,
+ *    personnages, feu de bataille) : pack **Kenney « Medieval RTS »**
+ *    (kenney.nl, licence CC0). Fichiers PNG téléchargés puis embarqués
+ *    en data URI dans js/assets.js (tuiles rééchantillonnées en 16x16,
+ *    sprites rognés de leur padding transparent).
+ *  - icônes d'interface : **Twemoji** (CC-BY 4.0), SVG vectoriels servis
+ *    localement depuis assets/twemoji/ avec repli sur le CDN jsdelivr.
+ *  - drapeaux des royaumes : « Flag objective » de **game-icons.net**
+ *    (CC-BY 3.0), SVG servi localement puis teint à la couleur de
+ *    chaque royaume (teinte = composite « source-in »).
+ *
  * Chaque sprite image est un objet { img, w, h, src } : img est l'Image
  * décodée, w/h sa taille en unités monde (1 tuile = 16), src l'URL pour
  * les <img> de l'interface. RLSPR.ready devient résolu quand tous les
@@ -14,18 +22,30 @@
  */
 (function () {
 
+  /* Assets Kenney téléchargés (data URI) — chargés avant ce script. */
+  const A = window.RLASSETS || { tiles: {}, sprites: {} };
+
   const SPR = {
-    tiles: {},          // tiles[type] = [variantes]
-    water: [],          // 2 frames
+    tiles: {},          // tiles[type] = [variantes] (canvas 16x16)
+    water: [],          // 2 frames (eau côtière)
     objects: {},        // tree, pine, rock
     buildings: {},      // castle, farm, lumber, quarry, house, barracks
-    icons: {},          // food, wood, stone, gold, pop, sword, crown, skull...
+    icons: {},          // food, wood, stone, gold, pop, sword, crown, skull
     peopleSet: null,    // villager / soldier / king
     battle: null,
     crownLogo: null
   };
 
   // ---------------------------------------------------------------- outils
+
+  /* Base des assets servis en fichiers (dérivée de l'URL de ce script :
+   * .../public/js/sprites.js -> .../public/assets/ côté GitHub Pages,
+   * .../js/sprites.js -> .../assets/ côté serveur Node). */
+  const ASSET_BASE = (function () {
+    const s = (typeof document !== 'undefined' && document.currentScript
+      && document.currentScript.src) || '';
+    return s.replace(/js\/sprites\.js.*$/, 'assets/');
+  })();
 
   function mkCanvas(w, h) {
     const c = document.createElement('canvas');
@@ -46,180 +66,125 @@
     };
   }
 
-  function rect(g, x, y, w, h, col) {
-    g.fillStyle = col;
-    g.fillRect(x, y, w, h);
+  function loadImage(src) {
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src;
+    });
   }
 
-  function px(g, x, y, col, w, h) {
-    g.fillStyle = col;
-    g.fillRect(x, y, w || 1, h || 1);
-  }
-
-  /* Éclaircit/assombrit une couleur hex (#rrggbb). */
-  function shade(hex, amt) {
-    const n = parseInt(hex.slice(1), 16);
-    const r = Math.max(0, Math.min(255, ((n >> 16) & 255) + Math.round(255 * amt)));
-    const g = Math.max(0, Math.min(255, ((n >> 8) & 255) + Math.round(255 * amt)));
-    const b = Math.max(0, Math.min(255, (n & 255) + Math.round(255 * amt)));
-    return 'rgb(' + r + ',' + g + ',' + b + ')';
-  }
-
-  // ---------------------------------------------------------------- tuiles
-
-  function tileGrass(seed, flowers) {
-    const { c, g } = mkCanvas(16, 16);
-    rect(g, 0, 0, 16, 16, '#58a14e');
-    const r = mulberry32(seed);
-    for (let i = 0; i < 26; i++) {
-      px(g, (r() * 16) | 0, (r() * 16) | 0, i % 2 ? '#4a8f43' : '#63ab55');
-    }
-    for (let i = 0; i < 5; i++) {
-      const gx = 1 + ((r() * 13) | 0);
-      const gy = 2 + ((r() * 12) | 0);
-      px(g, gx, gy, '#4a8f43', 1, 2);
-      px(g, gx + 1, gy + 1, '#6dbb60');
-    }
-    if (flowers) {
-      const cols = ['#f2e7b6', '#e88fb0', '#f6f2e0'];
-      const spots = [[3, 4], [11, 3], [6, 11]];
-      for (const [fx, fy] of spots) {
-        px(g, fx, fy, cols[(r() * 3) | 0], 2, 1);
-        px(g, fx, fy - 1, '#e6c84a');
-      }
-    }
+  /* Variante assombrie d'une tuile téléchargée (teinte posée sur
+   * l'asset, composite « source-atop ») : eau profonde. */
+  function darkenTile(img, alpha) {
+    if (!img) return null;
+    const { c, g } = mkCanvas(img.width, img.height);
+    g.imageSmoothingEnabled = true;
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = 'rgba(13, 38, 78, ' + alpha + ')';
+    g.fillRect(0, 0, c.width, c.height);
+    g.globalCompositeOperation = 'source-over';
     return c;
   }
 
-  function tileForest(seed) {
+  /* Tuile Kenney redimensionnée en canvas 16x16 (TILE) avec lissage :
+   * le renderer la dessine telle quelle, comme avant. */
+  function tile16(img) {
+    if (!img) return null;
     const { c, g } = mkCanvas(16, 16);
-    rect(g, 0, 0, 16, 16, '#3e7d3a');
-    const r = mulberry32(seed);
-    for (let i = 0; i < 30; i++) {
-      px(g, (r() * 16) | 0, (r() * 16) | 0, i % 2 ? '#356b31' : '#4a8f43');
-    }
-    for (let i = 0; i < 6; i++) {
-      const gx = 1 + ((r() * 13) | 0);
-      const gy = 2 + ((r() * 12) | 0);
-      px(g, gx, gy, '#356b31', 1, 2);
-      px(g, gx + 1, gy, '#4a8f43');
-    }
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 0, 0, 16, 16);
     return c;
   }
 
-  function tileWater(frame, deep) {
-    const { c, g } = mkCanvas(16, 16);
-    rect(g, 0, 0, 16, 16, deep ? '#1e4f8f' : '#3f78c8');
-    const r = mulberry32(77 + frame * 131 + (deep ? 999 : 0));
-    for (let i = 0; i < 14; i++) {
-      px(g, (r() * 16) | 0, (r() * 16) | 0, deep ? '#2a63a8' : '#4e8bd6');
-    }
-    const rows = [2, 6, 11, 14];
-    for (let i = 0; i < rows.length; i++) {
-      const y = rows[i];
-      const wx = (i * 5 + frame * 3) % 16;
-      for (let k = 0; k < 4; k++) {
-        px(g, (wx + k) % 16, y, deep ? '#2f74b8' : '#6fa3d8');
-      }
-    }
-    if (!deep && frame === 1) {
-      px(g, 4, 8, '#c8e4f5', 2, 1);
-      px(g, 12, 3, '#c8e4f5');
-    }
-    return c;
-  }
+  // ------------------------------------------------- sprites monde (Kenney)
 
-  function tileSand(seed) {
-    const { c, g } = mkCanvas(16, 16);
-    rect(g, 0, 0, 16, 16, '#dcc37f');
-    const r = mulberry32(seed);
-    for (let i = 0; i < 20; i++) {
-      px(g, (r() * 16) | 0, (r() * 16) | 0, '#c9ae66');
-    }
-    for (let y = 3; y < 16; y += 5) {
-      for (let k = 0; k < 5; k++) px(g, 1 + ((r() * 14) | 0), y, '#d2b872');
-    }
-    return c;
-  }
-
-  function tileDirt(seed) {
-    const { c, g } = mkCanvas(16, 16);
-    rect(g, 0, 0, 16, 16, '#c4a163');
-    const r = mulberry32(seed);
-    for (let i = 0; i < 18; i++) {
-      px(g, (r() * 16) | 0, (r() * 16) | 0, '#b08a50');
-    }
-    for (let i = 0; i < 7; i++) {
-      px(g, (r() * 15) | 0, (r() * 15) | 0, '#d1b47c', 2, 1);
-    }
-    px(g, 5, 9, '#d9a545', 1, 2);
-    px(g, 6, 10, '#b98a2e');
-    return c;
-  }
-
-  // ------------------------------------------------------- sprites Twemoji
-
-  /* Codepoints Twemoji par clé de sprite. */
-  const TWEMOJI_CP = {
-    castle: '1f3f0', farm: '1f33e', lumber: '1fa93', quarry: '26cf',
-    house: '1f3e1', barracks: '1f6e1',
-    tree: '1f333', pine: '1f332', rock: '1faa8',
-    villager: '1f9d1-200d-1f33e', soldier: '1f482', king: '1f934',
-    food: '1f35e', wood: '1fab5', stone: '1faa8', gold: '1fa99',
-    pop: '1f465', sword: '2694', crown: '1f451', battle: '1f4a5',
-    skull: '2620',
+  /* Tailles en unités monde (TILE = 16), calées sur les proportions du
+   * contenu rogné de chaque asset Kenney. */
+  const SIZES = {
+    tree: [12, 29], pine: [14, 26], rock: [18, 16],
+    farm: [18, 18], lumber: [20, 13], quarry: [18, 16],
+    house: [15, 20], barracks: [17, 16], castle: [40, 25],
+    villager: [9, 13], soldier: [10, 15], king: [11, 16],
+    battle: [13, 30],
   };
 
-  /* Sources CDN essayées dans l'ordre (SVG vectoriels, qualité parfaite
-   * à tous les niveaux de zoom). */
+  function assetSprite(key) {
+    const src = A.sprites[key];
+    if (!src) return Promise.resolve(null);
+    const size = SIZES[key] || [18, 18];
+    return loadImage(src).then((img) => {
+      if (!img) {
+        console.warn('Asset Kenney illisible : ' + key);
+        return null;
+      }
+      return { img, w: size[0], h: size[1], src, key };
+    });
+  }
+
+  // ------------------------------------------------- icônes Twemoji locales
+
+  /* Codepoints Twemoji par clé d'icône (interface uniquement). */
+  const TWEMOJI_CP = {
+    food: '1f35e', wood: '1fab5', stone: '1faa8', gold: '1fa99',
+    pop: '1f465', sword: '2694', crown: '1f451', skull: '2620',
+  };
+
+  /* Repli CDN si le fichier local est absent (SVG vectoriels). */
   const CDN_CHAIN = [
     (cp) => 'https://cdn.jsdelivr.net/gh/jdecked/twemoji@15.1.0/assets/svg/' + cp + '.svg',
     (cp) => 'https://cdn.jsdelivr.net/gh/twitter/twemoji@v14.0.2/assets/svg/' + cp + '.svg',
   ];
 
-  /* Tailles en unités monde (TILE = 16). */
-  const SIZES = {
-    tree: [21, 23], pine: [20, 24], rock: [18, 15],
-    farm: [18, 20], lumber: [18, 18], quarry: [18, 18],
-    house: [18, 18], barracks: [18, 20], castle: [34, 35],
-    villager: [12, 13], soldier: [13, 15], king: [14, 16],
-    battle: [16, 16],
-  };
-
-  /* Charge un asset SVG avec repli de source ; résout null si tout
-   * échoue (le jeu reste jouable, les dessins manquants sont ignorés). */
-  function makeSprite(key, w, h) {
+  function iconSprite(key, w, h) {
     const cp = TWEMOJI_CP[key];
     if (!cp) return Promise.resolve(null);
+    /* sources essayées dans l'ordre : fichier local puis replis CDN */
+    const sources = [
+      ASSET_BASE + 'twemoji/' + cp + '.svg',
+      CDN_CHAIN[0](cp),
+      CDN_CHAIN[1](cp),
+    ];
     return new Promise((resolve) => {
       let i = 0;
       const tryNext = () => {
-        if (i >= CDN_CHAIN.length) {
-          console.warn('Asset Twemoji introuvable : ' + key);
+        if (i >= sources.length) {
+          console.warn('Icône Twemoji introuvable : ' + key);
           resolve(null);
           return;
         }
-        const url = CDN_CHAIN[i++](cp);
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => resolve({ img, w, h, src: url, key });
-        img.onerror = tryNext;
-        img.src = url;
+        const url = sources[i++];
+        loadImage(url).then((img) => {
+          if (img) resolve({ img, w, h, src: url, key });
+          else tryNext();
+        });
       };
       tryNext();
     });
   }
 
-  // ---------------------------------------------------------------- drapeaux (par couleur de royaume)
+  // ------------------------------------------------- drapeaux (game-icons)
+
+  /* « Flag objective » (game-icons.net, CC-BY 3.0) : SVG blanc sur
+   * transparent, teint par royaume. */
+  let flagShape = null;
+  const flagCache = new Map();
 
   function flag(color) {
-    if (SPR.flagByColor.has(color)) return SPR.flagByColor.get(color);
-    const { c, g } = mkCanvas(6, 10);
-    rect(g, 2, 0, 1, 10, '#54381f');
-    rect(g, 3, 0, 3, 4, color);
-    rect(g, 3, 3, 3, 1, shade(color, -0.35));
-    px(g, 3, 0, '#ffffff');
-    SPR.flagByColor.set(color, c);
+    if (!flagShape) return null;
+    if (flagCache.has(color)) return flagCache.get(color);
+    /* canvas 10x10 : le renderer dessine ce canvas à sa taille native */
+    const { c, g } = mkCanvas(10, 10);
+    g.imageSmoothingEnabled = true;
+    g.drawImage(flagShape, 0, 0, 10, 10);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = color;
+    g.fillRect(0, 0, 10, 10);
+    g.globalCompositeOperation = 'source-over';
+    flagCache.set(color, c);
     return c;
   }
 
@@ -243,35 +208,62 @@
   // ---------------------------------------------------------------- chargement
 
   function build() {
-    // sol procédural (inchangé)
-    SPR.tiles[0] = [tileWater(0, true), tileWater(1, true)];
-    SPR.water = [tileWater(0, false), tileWater(1, false)];
-    SPR.tiles[2] = [tileSand(11), tileSand(12)];
-    SPR.tiles[3] = [tileGrass(21, false), tileGrass(22, true), tileGrass(23, false)];
-    SPR.tiles[4] = [tileForest(31), tileForest(32)];
-    SPR.tiles[5] = [tileDirt(41), tileDirt(42)];
-    SPR.flagByColor = new Map();
-
     const jobs = [];
-    const reg = (slot, key) => {
-      const size = SIZES[key] || [18, 18];
-      jobs.push(
-        makeSprite(key, size[0], size[1]).then((spr) => { if (spr) slot[key] = spr; })
-      );
-    };
 
+    // tuiles Kenney (pré-redimensionnées en canvas 16x16 pour le renderer)
+    const loadTile = (key) => (A.tiles[key] ? loadImage(A.tiles[key]) : Promise.resolve(null));
+    // eau côtière (2 frames) + eau profonde = mêmes tuiles assombries
+    jobs.push(Promise.all([loadTile('water1'), loadTile('water2')]).then(([a, b]) => {
+      if (a) { SPR.water[0] = tile16(a); SPR.tiles[0][0] = tile16(darkenTile(a, 0.34)); }
+      if (b) { SPR.water[1] = tile16(b); SPR.tiles[0][1] = tile16(darkenTile(b, 0.34)); }
+    }));
+    SPR.tiles[0] = [];
+    const pair = (type, k1, k2, k3) => {
+      jobs.push(Promise.all([loadTile(k1), loadTile(k2), k3 ? loadTile(k3) : Promise.resolve(null)])
+        .then(([a, b, c]) => {
+          if (a) SPR.tiles[type][0] = tile16(a);
+          if (b) SPR.tiles[type][1] = tile16(b);
+          if (c) SPR.tiles[type][2] = tile16(c);
+        }));
+    };
+    SPR.tiles[2] = [];
+    pair(2, 'sand1', 'sand2');
+    SPR.tiles[3] = [];
+    pair(3, 'grass1', 'grass2');
+    SPR.tiles[4] = [];
+    pair(4, 'forest1', 'forest2', 'forest3');
+    SPR.tiles[5] = [];
+    pair(5, 'dirt1', 'dirt2');
+
+    // drapeau générique (teinté par couleur de royaume)
+    jobs.push(new Promise((resolve) => {
+      let i = -1;
+      const urls = [ASSET_BASE + 'flag-objective.svg',
+        'https://cdn.jsdelivr.net/gh/game-icons/icons/master/delapouite/flag-objective.svg'];
+      const tryNext = () => {
+        i++;
+        if (i >= urls.length) { resolve(null); return; }
+        loadImage(urls[i]).then((img) => {
+          if (img) { flagShape = img; resolve(img); }
+          else tryNext();
+        });
+      };
+      tryNext();
+    }));
+
+    const reg = (slot, key) => {
+      jobs.push(assetSprite(key).then((spr) => { if (spr) slot[key] = spr; }));
+    };
     for (const key of ['tree', 'pine', 'rock']) reg(SPR.objects, key);
     for (const key of ['farm', 'lumber', 'quarry', 'house', 'barracks', 'castle']) reg(SPR.buildings, key);
     for (const key of ['food', 'wood', 'stone', 'gold', 'pop', 'sword', 'crown', 'skull']) {
-      jobs.push(makeSprite(key, 18, 18).then((spr) => { if (spr) SPR.icons[key] = spr; }));
+      jobs.push(iconSprite(key, 18, 18).then((spr) => { if (spr) SPR.icons[key] = spr; }));
     }
-    jobs.push(makeSprite('battle', SIZES.battle[0], SIZES.battle[1])
-      .then((spr) => { if (spr) SPR.battle = spr; }));
+    jobs.push(assetSprite('battle').then((spr) => { if (spr) SPR.battle = spr; }));
     // logo couronne de l'écran titre + sprites des personnages
-    jobs.push(makeSprite('crown', 64, 64).then((spr) => { if (spr) SPR.crownLogo = spr.img; }));
+    jobs.push(iconSprite('crown', 64, 64).then((spr) => { if (spr) SPR.crownLogo = spr.img; }));
     for (const key of ['villager', 'soldier', 'king']) {
-      const size = SIZES[key];
-      jobs.push(makeSprite(key, size[0], size[1]).then((spr) => { if (spr) SPR._sprites[key] = spr; }));
+      jobs.push(assetSprite(key).then((spr) => { if (spr) SPR._sprites[key] = spr; }));
     }
 
     SPR.ready = Promise.all(jobs).then(() => {
@@ -291,8 +283,7 @@
     flag,
     people,
     mulberry32,
-    mkCanvas,
-    shade
+    mkCanvas
   };
   window.RLSPR = RLSPR;
 })();
