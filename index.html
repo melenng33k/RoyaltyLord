@@ -21,7 +21,7 @@
         <canvas id="logo-canvas" width="64" height="64"></canvas>
         <h1>ROYALTY&nbsp;LORD</h1>
       </div>
-      <p class="tagline">Une ère de 20 minutes. Bâtissez, récoltez, écrasez vos rivaux.</p>
+      <p class="tagline">20 minutes pour bâtir le plus grand royaume de l'île.</p>
       <button id="btn-menu-play" class="btn primary">Jouer</button>
       <button id="btn-menu-multi" class="btn">Multijoueur</button>
       <button id="btn-menu-help" class="btn">Comment jouer ?</button>
@@ -64,21 +64,18 @@
         <h2>Comment jouer ?</h2>
       </div>
       <div class="help-box">
-        <h3>L'ère — 20 minutes</h3>
-        <p>Chaque partie dure <b>20 minutes</b>. Deux façons de l'emporter :</p>
-        <p>&bull; <b>Domination</b> : détruisez tous les châteaux rivaux (ou survivez en dernier) et la victoire est immédiate ;</p>
-        <p>&bull; <b>Fin de l'ère</b> : au terme du chrono, le royaume au <b>score le plus élevé</b> l'emporte.</p>
-        <h3>Missions, combo et niveaux</h3>
-        <p>La bannière en haut montre votre <b>mission</b> en cours : accomplissez-la pour de l'or et de l'XP, la suivante arrive aussitôt. Enchaînez les constructions en moins de 12 s pour faire grimper le <b>combo</b> (or bonus !). Chaque niveau d'XP renforce votre production de +2&nbsp;%.</p>
+        <h3>Comment gagner</h3>
+        <p>Détruisez tous les châteaux rivaux, ou terminez les <b>20 minutes</b> avec le meilleur score.</p>
+        <h3>Suivez la flèche</h3>
+        <p>L'objectif en haut de l'écran montre toujours quoi faire : la flèche dorée entoure le bouton à presser. Chaque objectif rapporte or et expérience.</p>
+        <p>Les impôts s'accumulent au château : cliquez la pièce dorée au-dessus du donjon pour les encaisser.</p>
         <h3>Les saisons</h3>
-        <p>L'ère traverse 4 saisons de 5 minutes : Printemps (récoltes +10&nbsp;%), Été (normal), Automne (-15&nbsp;%) et <b>Hiver (-50&nbsp;%)</b>. Constituez des réserves avant l'hiver !</p>
-        <h3>Le score</h3>
-        <p>Habitants, soldats, bâtiments, or et <b>couronnes</b> (châteaux détruits) rapportent des points. Surveillez le classement à droite.</p>
+        <p>Printemps +10&nbsp;% récoltes, Été normal, Automne -15&nbsp;%, <b>Hiver -50&nbsp;%</b>. Faites des réserves avant l'hiver !</p>
         <h3>La guerre</h3>
-        <p>Recrutez des soldats (caserne + bouton ⚔), puis <b>cliquez le château ennemi</b> : réglez le nombre de soldats et envoyez l'assaut ⚔. La ligne d'un rival dans le classement centre la caméra sur lui.</p>
+        <p>Caserne → soldats (bouton ⚔) → clic sur le château ennemi → assaut. Comparez vos soldats et les défenseurs avant d'envoyer.</p>
         <h3>Commandes</h3>
         <p>ZQSD / WASD / flèches : caméra &bull; molette : zoom &bull; Espace : château</p>
-        <p>Clic sur une tuile : construire &bull; clic droit / Échap : annuler &bull; bouton <b>Menu</b> : pause et retour au menu</p>
+        <p>Clic : construire &bull; clic droit / Échap : annuler &bull; bouton <b>Menu</b> : pause</p>
       </div>
     </div>
   </div>
@@ -86,15 +83,15 @@
   <!-- ============ Interface de jeu ============ -->
   <div id="hud" hidden>
     <div id="topbar" class="panel">
-      <span class="kingdom-badge"><span id="kb-color" class="dot"></span><span id="kb-name">Royaume</span></span>
-      <span class="res" id="res-food"><img class="res-icon" data-icon="food" alt=""><b>0</b><i id="rate-food"></i></span>
-      <span class="res" id="res-wood"><img class="res-icon" data-icon="wood" alt=""><b>0</b><i id="rate-wood"></i></span>
-      <span class="res" id="res-stone"><img class="res-icon" data-icon="stone" alt=""><b>0</b><i id="rate-stone"></i></span>
-      <span class="res" id="res-gold"><img class="res-icon" data-icon="gold" alt=""><b>0</b><i id="rate-gold"></i></span>
-      <span class="res" id="res-pop"><img class="res-icon" data-icon="pop" alt=""><b>0/0</b></span>
-      <span class="res" id="res-soldiers"><img class="res-icon" data-icon="sword" alt=""><b>0/0</b></span>
-      <span class="res" id="res-level"><img class="res-icon" data-icon="star" alt=""><b id="lv-val">1</b><span class="lv-bar"><span id="lv-fill"></span></span></span>
-      <span class="res" id="res-score"><img class="res-icon" data-icon="crown" alt=""><b id="score-val">0</b><i>pts</i></span>
+      <span class="kingdom-badge" title="Votre royaume"><span id="kb-color" class="dot"></span><span id="kb-name">Royaume</span></span>
+      <span class="res" id="res-food" title="Nourriture — récoltée par les fermes (l'hiver réduit les récoltes)"><img class="res-icon" data-icon="food" alt=""><b>0</b><i id="rate-food"></i></span>
+      <span class="res" id="res-wood" title="Bois — récolté par les bûcherons (encore mieux près des arbres)"><img class="res-icon" data-icon="wood" alt=""><b>0</b><i id="rate-wood"></i></span>
+      <span class="res" id="res-stone" title="Pierre — récoltée par les carrières (encore mieux près des rochers)"><img class="res-icon" data-icon="stone" alt=""><b>0</b><i id="rate-stone"></i></span>
+      <span class="res" id="res-gold" title="Or — impôts du château (clic sur le donjon), missions et pillages"><img class="res-icon" data-icon="gold" alt=""><b>0</b><i id="rate-gold"></i></span>
+      <span class="res" id="res-pop" title="Habitants / capacité (les maisons logent vos sujets)"><img class="res-icon" data-icon="pop" alt=""><b>0/0</b></span>
+      <span class="res" id="res-soldiers" hidden title="Soldats / capacité (une caserne permet de recruter)"><img class="res-icon" data-icon="sword" alt=""><b>0/0</b></span>
+      <span class="res" id="res-level" title="Niveau du royaume : +2 % de production par niveau"><img class="res-icon" data-icon="star" alt=""><b id="lv-val">1</b><span class="lv-bar"><span id="lv-fill"></span></span></span>
+      <span class="res" id="res-score" title="Score de fin d'ère (le plus élevé gagne)"><img class="res-icon" data-icon="crown" alt=""><b id="score-val">0</b><i>pts</i></span>
     </div>
 
     <div id="clock" class="panel" hidden>
@@ -102,10 +99,10 @@
       <span id="clock-season">Printemps</span>
     </div>
 
-    <button id="btn-pause" class="btn small">Menu</button>
+    <button id="btn-pause" class="btn small" title="Menu (pause)">Menu</button>
     <button id="btn-sound" class="btn small" title="Son activé / coupé"><img class="aicon" alt=""></button>
 
-    <!-- mission en cours : icône, progression, récompense (aucun texte) -->
+    <!-- objectif courant : icône, progression, récompense — rempli par le code -->
     <div id="quest-banner" class="panel" hidden></div>
 
     <!-- combo de construction : icône feu, multiplicateur, fenêtre -->
@@ -117,17 +114,25 @@
 
     <div id="war-panel" class="panel">
       <div id="war-targets"></div>
-      <button id="btn-recruit" class="btn small"></button>
+      <button id="btn-recruit" class="btn small" title="Recruter un soldat"></button>
     </div>
 
-    <!-- guerre simple : ouvert au clic sur un château ennemi -->
-    <div id="attack-bar" class="panel" hidden>
+    <!-- guerre simple : ouverte au clic sur un château ennemi -->
+    <div id="attack-bar" class="panel" hidden title="Assaut">
       <span id="attack-dot" class="dot"></span>
       <b id="attack-name">Cible</b>
-      <img class="aicon" data-icon="sword" alt="">
-      <input id="attack-units" type="range" min="1" max="1" value="1">
-      <b id="attack-units-label">1</b>
-      <button id="btn-send-attack" class="btn danger small" title="Envoyer l'attaque">
+      <span class="atk-me" title="Vos soldats à envoyer">
+        <img class="aicon" data-icon="sword" alt="">
+        <input id="attack-units" type="range" min="1" max="1" value="1">
+        <b id="attack-units-label">1</b>
+      </span>
+      <b class="atk-vs">⚔</b>
+      <span class="atk-def" title="Défenseurs et état de leur château">
+        <b id="attack-def-count">0</b>
+        <img class="aicon" data-icon="sword" alt="">
+        <span class="atk-hp"><span id="attack-hp-fill"></span></span>
+      </span>
+      <button id="btn-send-attack" class="btn danger small" title="Envoyer l'assaut">
         <img class="aicon" data-icon="sword" alt="Attaquer">
       </button>
     </div>
@@ -139,7 +144,12 @@
     <canvas id="minimap" width="160" height="160"></canvas>
     <div id="build-hint" hidden>Clic gauche : construire &bull; clic droit / Échap : annuler</div>
     <div id="toast-wrap"></div>
+    <!-- vignette rouge : une armée ennemie approche -->
+    <div id="danger-vignette"></div>
   </div>
+
+  <!-- flash de saison (changement printemps/été/automne/hiver) -->
+  <div id="season-flash"></div>
 
   <!-- ============ Menu pause (en jeu) ============ -->
   <div id="pause-screen" class="overlay" hidden>
