@@ -59,17 +59,35 @@ Démarrage en une commande (aucune dépendance) :
   Chaque château renversé rapporte une **couronne**.
 - Les châteaux se régénèrent lentement quand la paix revient.
 
-### Boucles de progression (fun & addictif)
-- **Missions** : une bannière en haut de l'écran affiche l'objectif courant
-  (icône + barre de progression + récompense en or) — construire, recruter,
-  amasser de l'or, accueillir des habitants, renverser un château. Accomplie,
-  elle rapporte or + XP et la suivante arrive aussitôt : jamais de temps mort.
+### Boucles de progression (simple & addictif)
+- **Objectif guidé permanent** : la grande bannière du haut affiche TOUJOURS
+  quoi faire (icône + barre + récompense en or) ; une flèche dorée rebondit
+  sous la bannière et le bouton à presser pulse d'une lueur dorée —
+  impossible de se perdre.
+- **Tutoriel intégré** : la partie s'ouvre sur une suite d'objectifs fixes
+  (ferme → bûcheron → maison → carrière → caserne → soldats → impôts) qui
+  enseignent le jeu geste par geste, chacun récompensé en or et XP. Les
+  missions ensuite s'enchaînent sans temps mort.
+- **Impôts à encaisser** : l'or du château s'accumule dans un coffre (pièce
+  pulsante au-dessus du donjon) — un clic sur le château l'encaisse dans
+  une gerbe de pièces : une petite boucle active entre deux constructions.
 - **Combo de construction** : enchaîner des bâtiments en moins de 12 s fait
   grimper le compteur 🔥 (x2, x3, ... jusqu'à x10) — chaque maillon rapporte
   un bonus d'or et d'XP, affiché en texte flottant au-dessus du château.
 - **Niveaux d'XP** : bâtir, recruter, piller, conquérir et réussir des
   missions font avancer la barre d'XP (⭐ dans la barre du haut). Chaque
   niveau renforce la production du royaume de +2 % et verse une prime d'or.
+- **Saisons visibles** : la neige tombe à l'hiver (récoltes -50 %), les
+  feuilles tournoient à l'automne ; chaque changement de saison teinte
+  l'écran d'un flash.
+- **Alertes sans texte** : une armée ennemie en marche vers votre château
+  allume une vignette rouge pulsante sur les bords de l'écran (et une corne
+  retentit) ; la ligne du royaume attaquant pulse en rouge dans le
+  classement ; les armées en marche soulèvent de la poussière.
+- **Guerre lisible** : la barre d'assaut montre vos soldats face aux
+  défenseurs rivaux et aux points de vie de leur château — comparer avant
+  d'attaquer tient en un regard. L'IA ne vous attaque jamais dans les 2,5
+  premières minutes : le temps d'apprendre.
 - **Feedback permanent** : sons (construction, recrue, bataille, alarme,
   butin, fanfares), textes flottants (+or, +1 ⚔, +1 habitant), confettis,
   secousse de caméra quand un château tombe — tout se joue à l'image et au
@@ -79,7 +97,9 @@ Démarrage en une commande (aucune dépendance) :
 - Moteur de jeu embarqué identique au serveur : économie, population,
   guerre et annonces fonctionnent entièrement dans le navigateur.
 - Trois royaumes rivaux pilotés par l'IA : ils construisent, recrutent
-  et partent en campagne dès que leur armée est prête.
+  et partent en campagne dès que leur armée est prête — contre leurs
+  pairs d'abord, contre vous seulement après les 2,5 premières minutes
+  (grâce du début de partie).
 - Sauvegarde automatique de la partie dans le navigateur et reprise
   instantanée (« Reprendre mon royaume »).
 - Victoire royale quand tous les châteaux rivaux sont tombés.
