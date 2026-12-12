@@ -59,6 +59,22 @@ Démarrage en une commande (aucune dépendance) :
   Chaque château renversé rapporte une **couronne**.
 - Les châteaux se régénèrent lentement quand la paix revient.
 
+### Boucles de progression (fun & addictif)
+- **Missions** : une bannière en haut de l'écran affiche l'objectif courant
+  (icône + barre de progression + récompense en or) — construire, recruter,
+  amasser de l'or, accueillir des habitants, renverser un château. Accomplie,
+  elle rapporte or + XP et la suivante arrive aussitôt : jamais de temps mort.
+- **Combo de construction** : enchaîner des bâtiments en moins de 12 s fait
+  grimper le compteur 🔥 (x2, x3, ... jusqu'à x10) — chaque maillon rapporte
+  un bonus d'or et d'XP, affiché en texte flottant au-dessus du château.
+- **Niveaux d'XP** : bâtir, recruter, piller, conquérir et réussir des
+  missions font avancer la barre d'XP (⭐ dans la barre du haut). Chaque
+  niveau renforce la production du royaume de +2 % et verse une prime d'or.
+- **Feedback permanent** : sons (construction, recrue, bataille, alarme,
+  butin, fanfares), textes flottants (+or, +1 ⚔, +1 habitant), confettis,
+  secousse de caméra quand un château tombe — tout se joue à l'image et au
+  son, presque aucun texte à lire en jeu.
+
 ### Mode solo (en ligne, sans serveur)
 - Moteur de jeu embarqué identique au serveur : économie, population,
   guerre et annonces fonctionnent entièrement dans le navigateur.
@@ -135,10 +151,12 @@ public/
   index.html      page unique (jeu + interface)
   css/style.css   thème médiéval pixel
   js/assets.js    assets Kenney téléchargés (data URI PNG)
+  js/sounds.js    sons téléchargés (data URI OGG, CC0)
+  js/snd.js       gestionnaire audio WebAudio (lecture, mute, autoplay)
   js/sprites.js   chargement des assets (Kenney, Twemoji, game-icons)
   js/engine.js    moteur solo : portage navigateur de la logique serveur + IA
   js/net.js       transport réseau (WebSocket multijoueur / moteur solo)
-  js/ui.js        HUD, construction, guerre (barre d'attaque), toasts
+  js/ui.js        HUD, construction, guerre (barre d'attaque), missions, toasts
   js/game.js      moteur de rendu top-down, caméra, interactions
   assets/         fichiers d'assets téléchargés (SVG Twemoji, drapeau game-icons)
 index.html   page servie par GitHub Pages (charge public/)
@@ -181,6 +199,13 @@ sur internet** — rien n'est dessiné par le code du jeu :
   [**game-icons.net**](https://game-icons.net/) (Delapouite), licence
   **CC-BY 3.0** — SVG servi localement (`public/assets/flag-objective.svg`)
   puis teint à la couleur de chaque royaume.
+
+- **Sons** (construction, recrue, bataille, alarme, butin, fanfares) :
+  pack [« 80 CC0 RPG SFX » de rubberduck](https://opengameart.org/content/80-cc0-rpg-sfx),
+  licence **CC0** — fichiers OGG téléchargés depuis OpenGameArt.org puis
+  convertis en mono 32 kHz et embarqués en data URI dans `public/js/sounds.js`
+  (lecture WebAudio par `public/js/snd.js`, mute persistant, réveil au
+  premier geste utilisateur).
 
 ## Licence
 
