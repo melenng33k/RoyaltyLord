@@ -52,7 +52,7 @@
       desc: '+6 capacité de population.',
     },
     barracks: {
-      name: 'Caserne', w: 1, h: 1, cost: { wood: 40, stone: 20 }, hp: 180,
+      name: 'Caserne', w: 1, h: 1, cost: { wood: 30, stone: 12 }, hp: 180,
       soldierCap: 12,
       desc: 'Permet de recruter jusqu\'à 12 soldats (par caserne).',
     },
@@ -102,6 +102,28 @@
   const QUEST_COOLDOWN = 4;         // ticks avant la mission suivante
   const QUEST_FIRST = 15;           // ticks avant la première mission
   const QUEST_MAX_TICKS = 120;      // une mission ignorée s'efface (2 min)
+
+  /* Tutoriel : objectifs fixes dans l'ordre, chacun enseigne un geste du
+   * jeu. L'interface entoure d'une flèche dorée le bouton concerné. */
+  const TUT_STEPS = [
+    { kind: 'build:farm', need: 1, gold: 12, xp: 20 },
+    { kind: 'build:lumber', need: 1, gold: 12, xp: 20 },
+    { kind: 'build:house', need: 1, gold: 12, xp: 20 },
+    { kind: 'build:quarry', need: 1, gold: 14, xp: 22 },
+    { kind: 'build:barracks', need: 1, gold: 25, xp: 28 },
+    { kind: 'recruit', need: 2, gold: 20, xp: 26 },
+    { kind: 'tax', need: 1, gold: 0, xp: 15 },   // encaisser ses impôts
+  ];
+
+  /* Impôts : la production d'or du château s'accumule dans un coffre
+   * (plafonné) ; le joueur clique le château pour l'encaisser. Une boucle
+   * active et gratifiante entre deux constructions. */
+  const TAX_CAP = 30;
+
+  /* Grâce du début de partie : l'IA ne peut pas viser le joueur avant
+   * ce nombre de ticks (elle s'en prend aux autres IA) — le temps de
+   * découvrir le jeu et de bâtir une caserne. */
+  const AI_GRACE_TICKS = 150;
 
   function xpNeed(level) { return 80 + (level - 1) * 70; }
 
@@ -332,6 +354,8 @@
     // progression du joueur : mission courante + délai avant la suivante
     let quest = null;
     let questCooldown = 0;
+    // étape du tutoriel (TUT_STEPS.length = tutoriel terminé)
+    let tutStep = 0;
 
     // -------------------------------------------------------------- bâtiments
 
@@ -385,6 +409,9 @@
         famine: 0,
         crowns: 0,   // châteaux détruits par ce royaume
         lastRaid: 0,
+        // impôts accumulés au château (encaissés au clic)
+        taxChest: 0,
+        taxCollected: 0,
         // progression (missions, XP, combo) : exploitée pour le joueur
         level: 1,
         xp: 0,
@@ -665,7 +692,10 @@
       k.res.food += food * dt;
       k.res.wood += wood * dt;
       k.res.stone += stone * dt;
-      k.res.gold += gold * dt;
+      // or du château : le joueur l'encaisse en cliquant (impôts),
+      // l'IA le touche directement
+      if (k === owner) k.taxChest = Math.min(TAX_CAP, k.taxChest + gold * dt);
+      else k.res.gold += gold * dt;
       k.res.food -= upkeep * dt;
       k.goldEarned += gold * dt;
 
@@ -742,716 +772,29 @@
       return n;
     }
 
+    /* Encaisse les impôts accumulés au château (clic du joueur). */
+    function collectTax(k) {
+      if (!k.alive) return null;
+      const amount = Math.floor(k.taxChest);
+      if (amount < 1) return null;             // coffre vide : rien à faire
+      k.taxChest -= amount;
+      k.res.gold += amount;
+      k.taxCollected++;
+      return null;
+    }
+
     function newQuest() {
       if (!owner || !owner.alive) return;
-      const progress = tickCount / GAME_SECONDS;        // 0..1 sur l'ère
-      const era = Math.min(3, Math.floor(progress * 4)); // 0..3 (saisons)
-      const pool = [];
-      const push = (kind, weight) => {
-        for (let i = 0; i < weight; i++) pool.push(kind);
-      };
-      // économie en début d'ère, guerre ensuite
-      push('build:farm', 5);
-      push('build:lumber', 4);
-      push('build:quarry', 3);
-      push('build:house', 3);
-      push('build:barracks', 2);
-      push('gold', 3);
-      push('pop', 3);
-      if (soldierCap(owner) > 0) push('recruit', 4);
-      if (progress > 0.25) push('crowns', 3);
-      const prevKind = quest ? quest.kind : null;
-      let kind = pool[Math.floor(Math.random() * pool.length)] || 'build:farm';
-      let guard = 0;
-      while (kind === prevKind && guard++ < 8) {
-        kind = pool[Math.floor(Math.random() * pool.length)] || kind;
-      }
-      const q = { kind, need: 0, base: 0, have: 0, gold: 0, xp: 0, done: false, at: tickCount };
-      switch (kind) {
-        case 'build:farm': q.need = 2 + (era > 1 ? 1 : 0); q.gold = 16 + era * 6; q.xp = 22; break;
-        case 'build:lumber': q.need = 2; q.gold = 16 + era * 6; q.xp = 22; break;
-        case 'build:quarry': q.need = era > 0 ? 2 : 1; q.gold = 18 + era * 6; q.xp = 22; break;
-        case 'build:house': q.need = 2; q.gold = 14 + era * 6; q.xp = 20; break;
-        case 'build:barracks': q.need = 1; q.gold = 22 + era * 8; q.xp = 30; break;
-        case 'recruit': q.need = 4 + era; q.gold = 15 + era * 6; q.xp = 24; break;
-        case 'gold': q.need = 70 + era * 45; q.gold = 12 + era * 6; q.xp = 20 + era * 6; break;
-        case 'pop': q.need = 3 + era; q.gold = 16 + era * 6; q.xp = 22; break;
-        case 'crowns': q.need = 1; q.gold = 60; q.xp = 110; break;
-        default: q.need = 2; q.gold = 15; q.xp = 20; break;
-      }
-      // base : la mission mesure le progrès à partir de maintenant
-      if (kind.indexOf('build:') === 0) q.base = countBuildings(owner, kind.slice(6));
-      else if (kind === 'recruit') q.base = owner.recruited;
-      else if (kind === 'gold') q.base = Math.floor(owner.goldEarned);
-      else if (kind === 'pop') q.base = owner.pop;
-      else if (kind === 'crowns') q.base = owner.crowns;
-      quest = q;
-    }
-
-    function questTick() {
-      if (!owner || !owner.alive) return;
-      if (questCooldown > 0) {
-        questCooldown--;
-        if (questCooldown === 0) newQuest();
+      // tutoriel d'abord : objectifs fixes, dans l'ordre
+      if (tutStep < TUT_STEPS.length) {
+        const t = TUT_STEPS[tutStep];
+        const q = {
+          kind: t.kind, need: t.need, base: 0, have: 0,
+          gold: t.gold, xp: t.xp, done: false, at: tickCount, tut: true,
+        };
+        if (q.kind.indexOf('build:') === 0) q.base = countBuildings(owner, q.kind.slice(6));
+        else if (q.kind === 'recruit') q.base = owner.recruited;
+        else if (q.kind === 'tax') q.base = owner.taxCollected;
+        quest = q;
         return;
       }
-      if (!quest) {
-        if (tickCount >= QUEST_FIRST) newQuest();
-        return;
-      }
-      if (quest.done) return;
-      // mission ignorée trop longtemps : elle s'efface sans récompense,
-      // la boucle repart aussitôt sur un nouvel objectif
-      if (tickCount - quest.at > QUEST_MAX_TICKS) {
-        quest = null;
-        questCooldown = 2;
-        return;
-      }
-      const kind = quest.kind;
-      let have = 0;
-      if (kind.indexOf('build:') === 0) have = countBuildings(owner, kind.slice(6)) - quest.base;
-      else if (kind === 'recruit') have = owner.recruited - quest.base;
-      else if (kind === 'gold') have = Math.floor(owner.goldEarned) - quest.base;
-      else if (kind === 'pop') have = owner.pop - quest.base;
-      else if (kind === 'crowns') have = owner.crowns - quest.base;
-      quest.have = Math.max(0, have);
-      if (quest.have >= quest.need) {
-        quest.have = quest.need;
-        quest.done = true;
-        owner.res.gold += quest.gold;
-        addXP(owner, quest.xp);
-        questCooldown = QUEST_COOLDOWN;
-      }
-    }
-
-    function questView() {
-      if (!quest) return null;
-      return { kind: quest.kind, need: quest.need, have: quest.have,
-               gold: quest.gold, xp: quest.xp, done: !!quest.done };
-    }
-
-    // ------------------------------------------------------------------ IA
-    // Chaque royaume rivale « réfléchit » quelques fois par minute : il
-    // construit selon ses besoins, recrute puis part en campagne quand
-    // son armée est prête. Les compteurs sont en ticks (1 s de jeu).
-
-    function aiTryBuild(k, type) {
-      for (let i = 0; i < 70; i++) {
-        const a = Math.random() * Math.PI * 2;
-        const r = 1.5 + Math.random() * (TERRITORY_RADIUS - 2);
-        const x = Math.round(k.castle.x + Math.cos(a) * r);
-        const y = Math.round(k.castle.y + Math.sin(a) * r);
-        if (canBuild(k, type, x, y) === null) {
-          doBuild(k, type, x, y);
-          return true;
-        }
-      }
-      return false;
-    }
-
-    function makeAIKingdoms() {
-      for (const name of AI_NAMES) {
-        const k = makeKingdom(name);
-        const aggression = 0.6 + Math.random() * 0.7;
-        aiState.set(k.id, {
-          aggression,
-          thinkIn: 2 + Math.floor(Math.random() * 3),
-          attackIn: Math.round((50 + Math.random() * 50) / aggression),
-        });
-        // petit départ crédible : ferme, bûcheron et quelques gardes
-        k.res.wood += 60;
-        k.res.food += 60;
-        aiTryBuild(k, 'farm');
-        aiTryBuild(k, 'lumber');
-        k.soldiers = 3;
-      }
-    }
-
-    function tickAI(k) {
-      if (!k.alive) return;
-      const ai = aiState.get(k.id);
-      if (!ai) return;
-      ai.thinkIn--;
-      if (ai.thinkIn > 0) return;
-      ai.thinkIn = 2 + Math.floor(Math.random() * 3);
-
-      // 1) construire selon les besoins du royaume
-      const rates = ratesOf(k);
-      if (rates.food < 0.3 || k.res.food < 35) {
-        aiTryBuild(k, 'farm');
-      } else if (soldierCap(k) === 0 && k.res.wood >= 45 && k.res.stone >= 22) {
-        aiTryBuild(k, 'barracks');            // préparer la guerre
-      } else if (k.res.wood < 35) {
-        aiTryBuild(k, 'lumber');
-      } else if (k.res.stone < 20) {
-        aiTryBuild(k, 'quarry');
-      } else if (k.pop >= popCap(k) - 1) {
-        aiTryBuild(k, 'house');
-      } else {
-        const pick = ['farm', 'lumber', 'quarry', 'house'][Math.floor(Math.random() * 4)];
-        aiTryBuild(k, pick);
-      }
-
-      // 2) recruter
-      if (soldierCap(k) > 0 && k.soldiers < soldierCap(k)
-          && k.res.food > 70 && k.res.gold >= SOLDIER_COST.gold + 4) {
-        doRecruit(k);
-      }
-
-      // 3) partir en campagne
-      if (ai.attackIn > 0) ai.attackIn--;
-      if (!k.army && k.soldiers >= 4 && ai.attackIn <= 0) {
-        const rivals = Array.from(kingdoms.values()).filter((o) => o.alive && o.id !== k.id);
-        if (rivals.length) {
-          let target = null;
-          if (owner && owner.alive && owner.id !== k.id && Math.random() < 0.65) {
-            target = owner;   // l'IA préfère en découdre avec le joueur
-          } else {
-            target = rivals.reduce((a, b) => ((a.soldiers + a.pop) <= (b.soldiers + b.pop) ? a : b));
-          }
-          const units = Math.max(4, Math.round(k.soldiers * (0.6 + 0.25 * ai.aggression)));
-          if (launchAttack(k, target.id, units) === null) {
-            ai.attackIn = Math.round((40 + Math.random() * 45) / ai.aggression);
-          } else {
-            ai.attackIn = 20;
-          }
-        }
-      }
-    }
-
-    // ------------------------------------------------------------- serialization
-
-    function publicOf(k) {
-      let army = null;
-      if (k.army) {
-        const pos = armyPos(k);
-        army = {
-          x: pos.x,
-          y: pos.y,
-          units: k.army.units,
-          phase: k.army.phase,
-          targetId: k.army.targetId,
-          loot: k.army.loot || 0,
-        };
-      }
-      return {
-        id: k.id,
-        name: k.name,
-        color: k.color,
-        alive: k.alive,
-        pop: k.pop,
-        soldiers: k.soldiers,
-        castle: { x: k.castle.x, y: k.castle.y },
-        castleHp: Math.max(0, Math.round(k.castle.hp)),
-        castleMaxHp: BUILDINGS.castle.hp,
-        buildings: k.buildings.map((b) => ({ id: b.id, type: b.type, x: b.x, y: b.y })),
-        army,
-        crowns: k.crowns,
-        score: scoreOf(k),
-      };
-    }
-
-    function armyPos(k) {
-      const army = k.army;
-      if (!army) return { x: k.castle.x, y: k.castle.y };
-      const target = kingdoms.get(army.targetId);
-      const tx = target ? target.castle.x : k.castle.x;
-      const ty = target ? target.castle.y : k.castle.y;
-      if (army.phase === 'battle') {
-        return { x: tx + 0.5, y: ty + 1.8 };
-      }
-      if (army.phase === 'return') {
-        return {
-          x: k.castle.x + (tx - k.castle.x) * Math.max(0, army.progress),
-          y: k.castle.y + (ty - k.castle.y) * Math.max(0, army.progress),
-        };
-      }
-      return {
-        x: k.castle.x + (tx - k.castle.x) * army.progress,
-        y: k.castle.y + (ty - k.castle.y) * army.progress,
-      };
-    }
-
-    function scoreOf(k) {
-      if (!k.alive) return k.crowns * 100;   // un royaume déchu garde ses couronnes
-      let v = (k.res.food + k.res.wood + k.res.stone) / 10 + k.res.gold / 5;
-      v += k.pop * 2 + k.soldiers * 3 + k.buildings.length * 8 + k.crowns * 100;
-      return Math.round(v);
-    }
-
-    function privateOf(k) {
-      return {
-        id: k.id,
-        name: k.name,
-        color: k.color,
-        alive: k.alive,
-        res: {
-          food: Math.floor(k.res.food),
-          wood: Math.floor(k.res.wood),
-          stone: Math.floor(k.res.stone),
-          gold: Math.floor(k.res.gold),
-        },
-        rates: ratesOf(k),
-        pop: k.pop,
-        popCap: popCap(k),
-        soldiers: k.soldiers,
-        soldierCap: soldierCap(k),
-        castleHp: Math.max(0, Math.round(k.castle.hp)),
-        castleMaxHp: BUILDINGS.castle.hp,
-        castle: { x: k.castle.x, y: k.castle.y },
-        army: k.army ? { phase: k.army.phase, units: k.army.units, targetId: k.army.targetId } : null,
-        crowns: k.crowns,
-        score: scoreOf(k),
-        // progression du joueur (XP, niveaux, combo de construction)
-        level: k.level,
-        xp: Math.floor(k.xp),
-        xpNeed: xpNeed(k.level),
-        combo: comboOf(k),
-        secret: k.secret,
-      };
-    }
-
-    function ratesOf(k) {
-      let food = 0;
-      let wood = 0;
-      let stone = 0;
-      let gold = 0;
-      for (const b of k.buildings) {
-        const def = BUILDINGS[b.type];
-        if (!def.prod) continue;
-        let mult = 1;
-        if (def.needsTrees) mult = countNearObjects(b, 3, OBJ.TREE) + countNearObjects(b, 3, OBJ.PINE) >= 4 ? 1.6 : 0.5;
-        if (def.needsRocks) mult = countNearObjects(b, 3, OBJ.ROCK) >= 3 ? 1.6 : 0.5;
-        if (def.prod.food) food += def.prod.food * mult;
-        if (def.prod.wood) wood += def.prod.wood * mult;
-        if (def.prod.stone) stone += def.prod.stone * mult;
-        if (def.prod.gold) gold += def.prod.gold * mult;
-      }
-      // cohérence avec la production réelle : niveau du joueur + saison
-      const pm = prodMult(k);
-      food *= pm;
-      wood *= pm;
-      stone *= pm;
-      gold *= pm;
-      food *= SEASONS[seasonIdx].mult;
-      const upkeep = k.pop * 0.09 + k.soldiers * 0.18;
-      return { food: r2(food - upkeep), wood: r2(wood), stone: r2(stone), gold: r2(gold) };
-    }
-
-    // ------------------------------------------------------------------ réseau
-
-    function sendWelcome(k) {
-      sink({
-        type: 'welcome',
-        you: privateOf(k),
-        world: {
-          w: world.w,
-          h: world.h,
-          tiles: Array.from(world.tiles),
-          objects: world.objects,
-        },
-        kingdoms: Array.from(kingdoms.values()).map(publicOf),
-        defs: BUILDINGS,
-        soldierCost: SOLDIER_COST,
-        events,
-        colors: COLORS,
-        timeLeft: Math.max(0, GAME_SECONDS - tickCount),
-        season: SEASONS[seasonIdx].name,
-        quest: questView(),
-        gameOver: over ? overInfo : null,
-      });
-    }
-
-    function handleError(msg) {
-      sink({ type: 'error', msg });
-    }
-
-    function recolonize(k) {
-      const spot = findStartSlot(world, startSlots++, takenSpots());
-      clearObjectsAround(world, spot.x, spot.y, 2);
-      k.alive = true;
-      k.res = Object.assign({}, START_RES_WEAK);
-      k.pop = 3;
-      k.soldiers = 0;
-      k.army = null;
-      k.growth = 0;
-      k.famine = 0;
-      k.castle = { x: spot.x, y: spot.y, hp: BUILDINGS.castle.hp };
-      const castle = { id: 'b' + nextBuildingId++, type: 'castle', x: spot.x, y: spot.y, hp: BUILDINGS.castle.hp };
-      k.buildings = [castle];
-      occupyBuilding(castle);
-    }
-
-    // --------------------------------------------------------------- messages
-
-    function freshGame(name) {
-      kingdoms.clear();
-      aiState.clear();
-      occupied.clear();
-      events = [];
-      nextId = 1;
-      nextBuildingId = 1;
-      startSlots = 0;
-      paused = false;
-      over = false;
-      overInfo = null;
-      seasonIdx = 0;
-      tickCount = 0;
-      quest = null;
-      questCooldown = 0;
-      world = generateWorld((Math.random() * 0xffffffff) >>> 0);
-      owner = makeKingdom(name);
-      makeAIKingdoms();
-    }
-
-    function handle(m) {
-      if (!m || typeof m.type !== 'string') return;
-      try {
-        switch (m.type) {
-          case 'join': {
-            if (owner) { sendWelcome(owner); break; }
-            // reprise d'une partie sauvegardée via le secret
-            if (m.secret && m.kingdomId) {
-              const old = kingdoms.get(Number(m.kingdomId));
-              if (old && old.secret === String(m.secret)) {
-                if (old.alive) {
-                  owner = old;
-                  sendWelcome(old);
-                  break;
-                }
-                // royaume tombé : recolonisation immédiate
-                owner = old;
-                recolonize(old);
-                sendWelcome(old);
-                break;
-              }
-              handleError('Aucune partie solo sauvegardée pour ce royaume. Fondez-en un nouveau.');
-              break;
-            }
-            if (kingdoms.size >= MAX_KINGDOMS) {
-              handleError('Trop de royaumes (' + MAX_KINGDOMS + ' maximum).');
-              break;
-            }
-            freshGame(String(m.name || ''));
-            sendWelcome(owner);
-            break;
-          }
-          case 'build': {
-            if (!owner) break;
-            const err = doBuild(owner, String(m.building || ''), Math.round(m.x), Math.round(m.y));
-            if (err) handleError(err);
-            break;
-          }
-          case 'recruit': {
-            if (!owner) break;
-            const err = doRecruit(owner);
-            if (err) handleError(err);
-            break;
-          }
-          case 'attack': {
-            if (!owner) break;
-            const err = launchAttack(owner, Number(m.target), Math.round(m.units));
-            if (err) handleError(err);
-            break;
-          }
-          case 'recolonize': {
-            if (!owner) break;
-            if (owner.alive) break;
-            recolonize(owner);
-            break;
-          }
-          case 'restart': {
-            // nouvelle partie (« Rejouer » ou « Fonder mon royaume ») :
-            // on repart de zéro, même si une partie était en cours.
-            freshGame(String(m.name || ''));
-            sendWelcome(owner);
-            break;
-          }
-          case 'pause': {
-            // pause solo : plus aucun tick tant que le menu est ouvert
-            paused = !!m.paused && !over;
-            break;
-          }
-          default:
-            break;
-        }
-      } catch (e) {
-        console.error('Erreur moteur solo :', e);
-      }
-      saveGame();
-    }
-
-    // -------------------------------------------------------------- boucle jeu
-
-    function tick() {
-      if (!world || over || paused) return;
-      const dt = 1;
-      for (const k of kingdoms.values()) {
-        tickKingdom(k, dt);
-        tickArmy(k, dt);
-        if (aiState.has(k.id)) tickAI(k);
-      }
-      if (events.length > MAX_EVENTS) events.length = MAX_EVENTS;
-      questTick();
-      tickCount++;
-
-      // changement de saison (toutes les 5 minutes) : l'horloge l'affiche,
-      // inutile de verbaliser dans le journal
-      const sIdx = Math.min(SEASONS.length - 1, Math.floor(tickCount / SEASON_LENGTH));
-      if (sIdx !== seasonIdx) {
-        seasonIdx = sIdx;
-      }
-
-      // fins de partie possibles
-      const alive = [];
-      for (const k of kingdoms.values()) if (k.alive) alive.push(k);
-      if (alive.length === 1 && kingdoms.size > 1) {
-        endGame('domination', alive[0]);
-      } else if (owner && !owner.alive) {
-        endGame('defeat', bestAlive());
-      } else if (tickCount >= GAME_SECONDS) {
-        endGame('time', bestAlive());
-      }
-
-      if (tickCount % 5 === 0) saveGame();
-    }
-
-    function bestAlive() {
-      let best = null;
-      for (const k of kingdoms.values()) {
-        if (!k.alive) continue;
-        if (!best || scoreOf(k) > scoreOf(best)) best = k;
-      }
-      return best;
-    }
-
-    function endGame(reason, winner) {
-      if (over) return;
-      over = true;
-      const standings = Array.from(kingdoms.values())
-        .map((k) => ({ id: k.id, name: k.name, color: k.color, score: scoreOf(k), alive: k.alive }))
-        .sort((a, b) => b.score - a.score);
-      overInfo = {
-        reason,
-        winnerId: winner ? winner.id : null,
-        winnerName: winner ? winner.name : '',
-        winnerColor: winner ? winner.color : '',
-        standings,
-      };
-      let msg;
-      if (reason === 'domination') {
-        msg = 'VICTOIRE PAR DOMINATION ! ' + winner.name + ' règne sans partage sur l\'île !';
-      } else if (reason === 'time') {
-        msg = 'FIN DE L\'ÈRE ! ' + winner.name + ' termine avec le score le plus élevé !';
-      } else {
-        msg = 'Le château de ' + owner.name + ' est tombé... ' + winner.name + ' l\'emporte sur l\'île.';
-      }
-      console.info(msg);   // visible en console uniquement : l'écran de fin l'affiche
-      saveGame();
-      broadcast();
-    }
-
-    function broadcast() {
-      if (!world) return;
-      sink({
-        type: 'state',
-        you: owner ? privateOf(owner) : null,
-        kingdoms: Array.from(kingdoms.values()).map(publicOf),
-        events,
-        timeLeft: Math.max(0, GAME_SECONDS - tickCount),
-        season: SEASONS[seasonIdx].name,
-        quest: questView(),
-        gameOver: over ? overInfo : null,
-      });
-    }
-
-    // ------------------------------------------------------------- sauvegarde
-
-    function serializeKingdom(k) {
-      return {
-        id: k.id,
-        name: k.name,
-        secret: k.secret,
-        color: k.color,
-        alive: k.alive,
-        res: k.res,
-        pop: k.pop,
-        soldiers: k.soldiers,
-        castle: { x: k.castle.x, y: k.castle.y, hp: k.castle.hp },
-        buildings: k.buildings,
-        army: k.army,
-        growth: k.growth,
-        famine: k.famine,
-        crowns: k.crowns,
-        lastRaid: k.lastRaid,
-        level: k.level,
-        xp: k.xp,
-        recruited: k.recruited,
-        goldEarned: k.goldEarned,
-        combo: k.combo,
-        comboUntil: k.comboUntil,
-        comboBonus: k.comboBonus,
-      };
-    }
-
-    function saveGame() {
-      if (!world || kingdoms.size === 0) return;
-      try {
-        localStorage.setItem(SAVE_KEY, JSON.stringify({
-          v: 2,
-          seed: world.seed,
-          nextId,
-          nextBuildingId,
-          startSlots,
-          over,
-          overInfo,
-          seasonIdx,
-          tickCount,
-          kingdoms: Array.from(kingdoms.values()).map(serializeKingdom),
-          events,
-          ai: Array.from(aiState.entries()),
-          quest,
-          questCooldown,
-        }));
-      } catch (e) { /* stockage indisponible : on continue sans sauvegarde */ }
-    }
-
-    function tryRestore() {
-      let data = null;
-      try { data = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return; }
-      if (!data || data.v !== 2 || !Array.isArray(data.kingdoms) || !data.kingdoms.length) return;
-      world = generateWorld(data.seed >>> 0);
-      kingdoms.clear();
-      aiState.clear();
-      occupied.clear();
-      nextId = data.nextId || 1;
-      nextBuildingId = data.nextBuildingId || 1;
-      startSlots = data.startSlots || 0;
-      over = !!data.over;
-      overInfo = data.overInfo || null;
-      seasonIdx = data.seasonIdx || 0;
-      tickCount = data.tickCount || 0;
-      for (const kd of data.kingdoms) {
-        const k = {
-          id: kd.id,
-          name: kd.name,
-          secret: kd.secret,
-          color: kd.color,
-          alive: !!kd.alive,
-          res: kd.res,
-          pop: kd.pop,
-          soldiers: kd.soldiers,
-          castle: kd.castle,
-          buildings: Array.isArray(kd.buildings) ? kd.buildings : [],
-          army: kd.army || null,
-          growth: kd.growth || 0,
-          famine: kd.famine || 0,
-          crowns: kd.crowns || 0,
-          lastRaid: kd.lastRaid || 0,
-          level: kd.level || 1,
-          xp: kd.xp || 0,
-          recruited: kd.recruited || 0,
-          goldEarned: kd.goldEarned || 0,
-          combo: kd.combo || 0,
-          comboUntil: kd.comboUntil || 0,
-          comboBonus: kd.comboBonus || 0,
-        };
-        kingdoms.set(k.id, k);
-        for (const b of k.buildings) occupyBuilding(b);
-        if (k.alive) clearObjectsAround(world, k.castle.x, k.castle.y, 2);
-      }
-      events = Array.isArray(data.events) ? data.events : [];
-      if (Array.isArray(data.ai)) {
-        for (const pair of data.ai) aiState.set(pair[0], pair[1]);
-      }
-      quest = data.quest || null;
-      questCooldown = data.questCooldown || 0;
-      // le royaume humain est celui qui n'est pas piloté par l'IA
-      owner = null;
-      for (const k of kingdoms.values()) {
-        if (!aiState.has(k.id)) { owner = k; break; }
-      }
-    }
-
-    // ------------------------------------------------------------- cycle de vie
-
-    function start() {
-      if (timerTick) return;
-      timerTick = setInterval(() => {
-        try { tick(); } catch (e) { console.error('Erreur tick solo :', e); }
-      }, 1000);
-      timerBroadcast = setInterval(() => {
-        try { broadcast(); } catch (e) { console.error('Erreur diffusion solo :', e); }
-      }, 500);
-      if (typeof window !== 'undefined') {
-        onUnload = () => saveGame();
-        window.addEventListener('beforeunload', onUnload);
-        window.addEventListener('pagehide', onUnload);
-      }
-    }
-
-    function dispose() {
-      clearInterval(timerTick);
-      clearInterval(timerBroadcast);
-      timerTick = null;
-      timerBroadcast = null;
-      if (onUnload && typeof window !== 'undefined') {
-        window.removeEventListener('beforeunload', onUnload);
-        window.removeEventListener('pagehide', onUnload);
-        onUnload = null;
-      }
-      saveGame();
-    }
-
-    // restaure une éventuelle partie sauvegardée dès la création
-    tryRestore();
-
-    return { handle, start, dispose, tick, broadcast };
-  }
-
-  // ---------------------------------------------------------------- socket locale
-  // Même interface que WebSocket (readyState, send, close) : le moteur
-  // se branche derrière net.js sans toucher au reste du client.
-
-  function createLocalSocket(opts) {
-    let sock = null;
-    const game = createLocalGame((msg) => {
-      if (sock && sock.readyState === 1 && opts.onmessage) {
-        opts.onmessage(JSON.stringify(msg));
-      }
-    });
-    sock = {
-      readyState: 0,
-      send(str) {
-        if (sock.readyState !== 1) return;
-        let m;
-        try { m = JSON.parse(str); } catch (e) { return; }
-        game.handle(m);
-      },
-      close() {
-        if (sock.readyState === 3) return;
-        sock.readyState = 3;
-        game.dispose();
-      },
-      open() {
-        if (sock.readyState !== 0) return;
-        sock.readyState = 1;
-        game.start();
-        if (opts.onopen) opts.onopen();
-      },
-    };
-    return sock;
-  }
-
-  const RLEngine = {
-    createLocalSocket,
-    createLocalGame,   // exposé aussi pour les tests automatisés
-    generateWorld,
-    BUILDINGS,
-    SOLDIER_COST,
-    COLORS,
-  };
-
-  if (typeof window !== 'undefined') window.RLEngine = RLEngine;
-  else if (typeof module !== 'undefined') module.exports = RLEngine;
-})();
