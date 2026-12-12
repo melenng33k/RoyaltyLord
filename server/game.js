@@ -38,7 +38,7 @@ const BUILDINGS = {
     desc: '+6 capacité de population.',
   },
   barracks: {
-    name: 'Caserne', w: 1, h: 1, cost: { wood: 50, stone: 25 }, hp: 180,
+    name: 'Caserne', w: 1, h: 1, cost: { wood: 30, stone: 12 }, hp: 180,
     soldierCap: 10,
     desc: 'Permet de recruter jusqu\'à 10 soldats (par caserne).',
   },
@@ -143,6 +143,8 @@ function createGame(world) {
       famine: 0,
       crowns: 0,   // châteaux détruits par ce royaume
       lastRaid: 0,
+      taxChest: 0,      // impôts accumulés au château (encaissés au clic)
+      taxCollected: 0,
     };
     const castle = {
       id: 'b' + nextBuildingId++,
@@ -397,7 +399,9 @@ function createGame(world) {
     k.res.food += food * dt;
     k.res.wood += wood * dt;
     k.res.stone += stone * dt;
-    k.res.gold += gold * dt;
+    // or du château : s'accumule dans le coffre, encaissé au clic
+    // (les joueurs multi sont tous humains)
+    k.taxChest = Math.min(30, k.taxChest + gold * dt);
     k.res.food -= upkeep * dt;
 
     // famine
@@ -520,6 +524,8 @@ function createGame(world) {
       army: k.army ? { phase: k.army.phase, units: k.army.units, targetId: k.army.targetId } : null,
       crowns: k.crowns,
       score: scoreOf(k),
+      // impôts prêts à être encaissés (clic sur le château)
+      taxReady: Math.floor(k.taxChest),
       secret: k.secret,
     };
   }
@@ -625,6 +631,17 @@ function createGame(world) {
             if (!k) break;
             const err = launchAttack(k, Number(m.target), Math.round(m.units));
             if (err) handleError(conn, err);
+            break;
+          }
+          case 'tax': {
+            // encaisser les impôts du château (clic du joueur)
+            if (!k || !k.alive) break;
+            const amount = Math.floor(k.taxChest);
+            if (amount >= 1) {
+              k.taxChest -= amount;
+              k.res.gold += amount;
+              k.taxCollected++;
+            }
             break;
           }
           case 'recolonize': {
