@@ -14,6 +14,8 @@
  *  - drapeaux des royaumes : « Flag objective » de **game-icons.net**
  *    (CC-BY 3.0), SVG servi localement puis teint à la couleur de
  *    chaque royaume (teinte = composite « source-in »).
+ *  - sons : pack « 80 CC0 RPG SFX » de **rubberduck** (OpenGameArt.org,
+ *    CC0), embarqués en data URI dans js/sounds.js et joués par js/snd.js.
  *
  * Chaque sprite image est un objet { img, w, h, src } : img est l'Image
  * décodée, w/h sa taille en unités monde (1 tuile = 16), src l'URL pour
@@ -131,6 +133,8 @@
   const TWEMOJI_CP = {
     food: '1f35e', wood: '1fab5', stone: '1faa8', gold: '1fa99',
     pop: '1f465', sword: '2694', crown: '1f451', skull: '2620',
+    fire: '1f525', star: '2b50', sound: '1f50a', mute: '1f507',
+    scroll: '1f4dc',
   };
 
   /* Repli CDN si le fichier local est absent (SVG vectoriels). */
@@ -256,7 +260,8 @@
     };
     for (const key of ['tree', 'pine', 'rock']) reg(SPR.objects, key);
     for (const key of ['farm', 'lumber', 'quarry', 'house', 'barracks', 'castle']) reg(SPR.buildings, key);
-    for (const key of ['food', 'wood', 'stone', 'gold', 'pop', 'sword', 'crown', 'skull']) {
+    for (const key of ['food', 'wood', 'stone', 'gold', 'pop', 'sword', 'crown', 'skull',
+      'fire', 'star', 'sound', 'mute', 'scroll']) {
       jobs.push(iconSprite(key, 18, 18).then((spr) => { if (spr) SPR.icons[key] = spr; }));
     }
     jobs.push(assetSprite('battle').then((spr) => { if (spr) SPR.battle = spr; }));
