@@ -39,7 +39,11 @@
     lastCastle: '',
     dead: false,
     endShown: false,
-    miniTerrain: null
+    miniTerrain: null,
+    // effets « juice » : textes flottants, particules, secousse caméra
+    fx: { floats: [], parts: [], shake: 0 },
+    // instantané de l'état précédent : les sons/effets partent des écarts
+    prev: { me: null, kingdoms: new Map(), questDone: false, over: false }
   };
 
   const SPR = () => window.RLSPR.sprites;
@@ -82,6 +86,59 @@
     }
   }
 
+  // ------------------------------------------------------------ juice
+  // Textes flottants, particules et secousse de caméra : tout le
+  // feedback passe par l'image et le son, pas par du texte à lire.
+
+  /* Texte (ou icône + texte) flottant au-dessus d'un point du monde. */
+  function spawnFloat(wx, wy, txt, color, iconKind) {
+    state.fx.floats.push({
+      x: wx, y: wy, t0: now(), life: 1500, txt, color,
+      icon: iconKind ? (SPR().icons[iconKind] || null) : null,
+    });
+    if (state.fx.floats.length > 40) state.fx.floats.shift();
+  }
+
+  /* Gerbe de particules (confettis, étincelles d'or, poussière). */
+  function spawnBurst(wx, wy, opts) {
+    const o = opts || {};
+    const n = o.n || 18;
+    const colors = o.colors || ['#f2c14e', '#e2453c', '#3c9a4a', '#3c78e2', '#ffffff'];
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = (o.speed || 55) * (0.4 + Math.random() * 0.9);
+      state.fx.parts.push({
+        x: wx, y: wy,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp - (o.up || 40),
+        life: 0, maxLife: (o.life || 900) * (0.7 + Math.random() * 0.6),
+        size: o.size || 2.5,
+        g: o.g !== undefined ? o.g : 120,
+        color: colors[Math.floor(Math.random() * colors.length)],
+      });
+    }
+    if (state.fx.parts.length > 240) state.fx.parts.splice(0, state.fx.parts.length - 240);
+  }
+
+  function confettiAt(k) {
+    if (!k || !state.world) return;
+    spawnBurst((k.castle.x + 1) * TILE, (k.castle.y + 1) * TILE - 12, { n: 26, speed: 70, up: 60 });
+  }
+
+  function addShake(mag) {
+    state.fx.shake = Math.min(14, state.fx.shake + mag);
+  }
+
+  function castleTop(k) {
+    const castleSpr = SPR().buildings.castle;
+    return { x: (k.castle.x + 1) * TILE, y: (k.castle.y + 2) * TILE - (castleSpr ? castleSpr.h : 34) };
+  }
+
+  /* Joue un son avec anti-répétition (throttle par nom). */
+  function sndPlay(name, opts) {
+    if (window.RLSND) RLSND.play(name, Object.assign({ minGap: 300 }, opts || {}));
+  }
+
   // ------------------------------------------------------------ protocole
 
   // ------------------------------------------------------------ sessions
@@ -108,6 +165,8 @@
   }
 
   function handleWelcome(m) {
+    // nouvelle session : on repart à zéro côté effets
+    resetFx();
     state.world = {
       w: m.world.w,
       h: m.world.h,
@@ -143,7 +202,8 @@
     RLUI.toast('Bienvenue au royaume ' + state.me.name + ' !', false);
     // application immédiate de l'état courant
     applyState({ you: m.you, kingdoms: m.kingdoms, events: m.events,
-                timeLeft: m.timeLeft, season: m.season, gameOver: m.gameOver });
+                timeLeft: m.timeLeft, season: m.season, quest: m.quest,
+                gameOver: m.gameOver });
   }
 
   function applyState(m) {
@@ -156,6 +216,13 @@
     RLUI.updateWarPanel(Array.from(state.kingdoms.values()), state.selfId);
     if (m.timeLeft !== undefined) RLUI.updateClock(m.timeLeft, m.season);
     if (m.events) RLUI.renderEvents(m.events);
+    // progression affichée en icônes et barres : mission, combo, niveau
+    RLUI.updateQuest(m.quest !== undefined ? m.quest : null);
+    RLUI.updateCombo(state.me);
+    RLUI.updateLevel(state.me);
+    // sons + effets déduits des écarts avec l'état précédent
+    feedbackFromDiff(m);
+    savePrev(m);
 
     // fin de partie : écran de bilan (classement final)
     if (m.gameOver) {
@@ -188,6 +255,144 @@
         centerOnCastle();
       }
     }
+  }
+
+  // ------------------------------------------------------------ feedback
+  // Tout se joue à l'image et au son : construction, recrue, mission
+  // réussie, niveau gagné, bataille, butin, château qui tombe. Les
+  // écarts entre deux états reçus déclenchent les effets — aucun
+  // message de texte à lire en jeu.
+
+  function feedbackFromDiff(m) {
+    const prev = state.prev;
+    const me = state.me;
+    const isNew = !prev.me;                     // premier état (bienvenue)
+    const firstOver = !prev.over && !!m.gameOver;
+
+    if (me && state.world && !isNew) {
+      const cx = (me.castle.x + 1) * TILE;
+      const cy = (me.castle.y + 1) * TILE - 10;
+      const pme = prev.me;
+      // le compte de bâtiments vit dans l'état public du royaume
+      const meK = state.kingdoms.get(me.id);
+      const pk = prev.kingdoms.get(me.id);
+      // construction réussie : son + bonus de combo en texte flottant
+      if (meK && pk && meK.buildings.length > pk.buildings.length) {
+        sndPlay('build', { vol: 0.45 });
+        const combo = me.combo;
+        if (combo && combo.n >= 2) {
+          spawnFloat(cx, cy - 6, '+' + (combo.bonus || 2 * combo.n), '#ffd35c', 'gold');
+          if (combo.n >= 3) {
+            spawnBurst(cx, cy, { n: 12, speed: 45, up: 50, life: 700 });
+          }
+        }
+      }
+      // recrutement
+      if (pme && me.soldiers > pme.soldiers) {
+        sndPlay('recruit', { vol: 0.4 });
+        spawnFloat(cx, cy - 4, '+1', '#ffb9a0', 'sword');
+      }
+      // nouvel habitant
+      if (pme && me.pop > pme.pop) {
+        spawnFloat(cx + 12, cy + 2, '+1', '#b6e3a0', 'pop');
+      }
+      // niveau supérieur : fanfare + confettis
+      if (pme && me.level > pme.level) {
+        sndPlay('level', { vol: 0.55 });
+        confettiAt(me);
+        spawnFloat(cx, cy - 18, 'N' + me.level, '#ffe08a', 'star');
+        addShake(3);
+      }
+      // armée envoyée en campagne
+      if (pme && !pme.army && me.army) {
+        sndPlay('attack', { vol: 0.5 });
+      }
+      // mission accomplie : son + trophée + confettis
+      const q = m.quest;
+      if (q && q.done && !prev.questDone) {
+        sndPlay('quest', { vol: 0.55 });
+        confettiAt(me);
+        const top = castleTop(me);
+        spawnFloat(top.x, top.y - 8, '+' + q.gold, '#ffd35c', 'crown');
+      }
+    }
+
+    // écarts sur les royaumes : batailles, butin, châteaux qui tombent
+    for (const k of state.kingdoms.values()) {
+      const pk = prev.kingdoms.get(k.id);
+      // une bataille démarre
+      if (k.army && k.army.phase === 'battle'
+          && (!pk || !pk.army || pk.army.phase !== 'battle')) {
+        if (me && k.army.targetId === me.id) {
+          // mon château est attaqué : alarme + secousse + alerte visuelle
+          sndPlay('alarm', { vol: 0.6 });
+          addShake(5);
+          if (me.alive) {
+            const top = castleTop(me);
+            spawnFloat(top.x, top.y - 6, '⚔', '#ff9a80', null);
+          }
+        } else {
+          sndPlay('battle', { vol: 0.3, minGap: 900 });
+          addShake(1.5);
+        }
+      }
+      // le butin de mon armée rentre au château (cumul loot croissant)
+      if (k.id === state.selfId && k.army && pk && pk.army
+          && (k.army.loot || 0) > (pk.army.loot || 0)) {
+        const got = (k.army.loot || 0) - (pk.army.loot || 0);
+        sndPlay('coin', { vol: 0.5 });
+        if (me && state.world) {
+          spawnBurst((me.castle.x + 1) * TILE, (me.castle.y + 1) * TILE - 10,
+            { n: 14, colors: ['#ffd35c', '#f2c14e', '#fff2b0'], speed: 40, up: 60, life: 800 });
+          spawnFloat((me.castle.x + 1) * TILE, (me.castle.y + 1) * TILE - 14,
+            '+' + got, '#ffd35c', 'gold');
+        }
+      }
+      // un château est tombé : fracas + poussière + couronne
+      if (pk && pk.alive && !k.alive) {
+        sndPlay('destroy', { vol: 0.65 });
+        addShake(9);
+        const top = castleTop(k);
+        spawnBurst(top.x, top.y + 10, {
+          n: 34, colors: ['#8a5a33', '#5a3a22', '#e2a53c', '#e2453c'],
+          speed: 80, up: 70, life: 1100, size: 3,
+        });
+        spawnFloat(top.x, top.y - 6, '', '#ffe08a', 'crown');
+      }
+    }
+
+    // fin de partie : fanfare de victoire ou glas de défaite
+    if (firstOver && !isNew) {
+      const iWon = m.gameOver.reason !== 'defeat'
+        && m.gameOver.winnerId != null
+        && m.gameOver.winnerId === state.selfId;
+      if (iWon) {
+        if (window.RLSND) RLSND.playSeq(['level', 'quest', 'coin', 'coin'], { vol: 0.55, gapMs: 170 });
+        if (me && state.world) confettiAt(me);
+      } else {
+        sndPlay('lose', { vol: 0.6 });
+        addShake(8);
+      }
+    }
+  }
+
+  function savePrev(m) {
+    const p = state.prev;
+    p.me = state.me;
+    p.kingdoms.clear();
+    for (const k of state.kingdoms.values()) p.kingdoms.set(k.id, k);
+    p.questDone = !!(m.quest && m.quest.done);
+    p.over = !!m.gameOver;
+  }
+
+  function resetFx() {
+    state.fx.floats.length = 0;
+    state.fx.parts.length = 0;
+    state.fx.shake = 0;
+    state.prev.me = null;
+    state.prev.kingdoms.clear();
+    state.prev.questDone = false;
+    state.prev.over = false;
   }
 
   function handleError(m) {
@@ -260,7 +465,10 @@
     state.endShown = false;
     state.selBuild = null;
     state.armyLerp.clear();
+    resetFx();
     RLUI.closeAttackBar();
+    RLUI.updateQuest(null);
+    RLUI.updateCombo(null);
   }
 
   // Retour au menu principal : la partie est laissée telle quelle
@@ -298,6 +506,12 @@
     RLUI.paintIcons();
     RLUI.drawLogo();
     RLUI.bindWarButtons();
+    RLUI.bindSoundToggle();
+    // petit clic sonore sur tous les boutons de l'interface
+    document.addEventListener('click', (e) => {
+      const b = e.target && e.target.closest ? e.target.closest('.btn') : null;
+      if (b && !b.disabled && window.RLSND) RLSND.play('click', { vol: 0.28, minGap: 60 });
+    }, true);
 
     const input = document.getElementById('player-name');
     const found = document.getElementById('btn-found');
@@ -919,20 +1133,71 @@
     if (state.connected && state.world) {
       updateCamera(dt);
       updateHover();
+      // la secousse s'amortit avec le temps
+      if (state.fx.shake > 0) state.fx.shake = Math.max(0, state.fx.shake - dt * 22);
       ctx.save();
       ctx.scale(state.zoom, state.zoom);
+      const shx = state.fx.shake > 0 ? (Math.random() - 0.5) * state.fx.shake : 0;
+      const shy = state.fx.shake > 0 ? (Math.random() - 0.5) * state.fx.shake : 0;
       ctx.translate(
-        -(state.camera.x - canvas.width / (2 * state.zoom)),
-        -(state.camera.y - canvas.height / (2 * state.zoom))
+        -(state.camera.x - canvas.width / (2 * state.zoom)) + shx,
+        -(state.camera.y - canvas.height / (2 * state.zoom)) + shy
       );
       const vis = drawTerrain(t);
       drawTerritories();
       drawEntities(t, vis);
       drawOverlays(t);
+      drawFx(t, dt);
       ctx.restore();
       drawMinimap();
     }
     requestAnimationFrame(loop);
+  }
+
+  // ------------------------------------------------------------ rendu juice
+
+  /* Particules et textes flottants, en coordonnées monde. */
+  function drawFx(t, dt) {
+    // particules
+    const parts = state.fx.parts;
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i];
+      p.life += dt * 1000;
+      if (p.life >= p.maxLife) { parts.splice(i, 1); continue; }
+      p.vy += p.g * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      ctx.globalAlpha = Math.max(0, 1 - p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
+
+    // textes flottants (montent puis s'estompent)
+    ctx.font = '8px "Press Start 2P", monospace';
+    ctx.textAlign = 'center';
+    const floats = state.fx.floats;
+    for (let i = floats.length - 1; i >= 0; i--) {
+      const f = floats[i];
+      const age = t - f.t0;
+      if (age >= f.life) { floats.splice(i, 1); continue; }
+      const k = age / f.life;
+      const y = f.y - 22 * k;
+      ctx.globalAlpha = k < 0.7 ? 1 : Math.max(0, 1 - (k - 0.7) / 0.3);
+      const hasTxt = f.txt && f.txt.length > 0;
+      if (f.icon && f.icon.img && f.icon.img.complete) {
+        ctx.drawImage(f.icon.img, hasTxt ? f.x - 16 : f.x - 6, y - 11, 12, 12);
+      }
+      if (hasTxt) {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = 'rgba(20,14,8,0.85)';
+        ctx.strokeText(f.txt, f.x + 2, y);
+        ctx.fillStyle = f.color;
+        ctx.fillText(f.txt, f.x + 2, y);
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'left';
   }
 
   // ------------------------------------------------------------ démarrage
