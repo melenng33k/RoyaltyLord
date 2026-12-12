@@ -91,6 +91,20 @@
   const SAVE_KEY = 'royaltylord.solo';
   const AI_NAMES = ['Ferbois', 'Hautepierre', 'Landes Noires'];
 
+  // ------------------------------------------------------------ progression
+  // Boucles addictives du joueur : missions (objectifs courts récompensés),
+  // combo de construction (enchaîner des bâtiments rapporte de l'or) et
+  // niveaux d'XP (chaque niveau renforce l'économie). Tout est affiché
+  // côté client en icônes/barres : aucun texte superflu côté moteur.
+
+  const COMBO_WINDOW_MS = 12000;    // délai pour enchaîner deux bâtiments
+  const COMBO_MAX = 10;             // palier maximum du combo
+  const QUEST_COOLDOWN = 4;         // ticks avant la mission suivante
+  const QUEST_FIRST = 15;           // ticks avant la première mission
+  const QUEST_MAX_TICKS = 120;      // une mission ignorée s'efface (2 min)
+
+  function xpNeed(level) { return 80 + (level - 1) * 70; }
+
   // ---------------------------------------------------------------- monde
   // Portage de server/world.js : mêmes algorithmes, même île.
 
@@ -315,6 +329,10 @@
     let timerBroadcast = null;
     let onUnload = null;
 
+    // progression du joueur : mission courante + délai avant la suivante
+    let quest = null;
+    let questCooldown = 0;
+
     // -------------------------------------------------------------- bâtiments
 
     function occupyBuilding(b) {
@@ -367,6 +385,14 @@
         famine: 0,
         crowns: 0,   // châteaux détruits par ce royaume
         lastRaid: 0,
+        // progression (missions, XP, combo) : exploitée pour le joueur
+        level: 1,
+        xp: 0,
+        recruited: 0,
+        goldEarned: 0,
+        combo: 0,
+        comboUntil: 0,
+        comboBonus: 0,
       };
       const castle = {
         id: 'b' + nextBuildingId++,
@@ -437,6 +463,16 @@
       const b = { id: 'b' + nextBuildingId++, type, x, y, hp: def.hp };
       k.buildings.push(b);
       occupyBuilding(b);
+      // combo de construction + XP (joueur uniquement) : enchaîner les
+      // bâtiments dans la fenêtre de temps rapporte de l'or bonus.
+      if (k === owner) {
+        const nowMs = Date.now();
+        k.combo = (nowMs < k.comboUntil) ? Math.min(COMBO_MAX, k.combo + 1) : 1;
+        k.comboUntil = nowMs + COMBO_WINDOW_MS;
+        k.comboBonus = k.combo >= 2 ? 2 * k.combo : 0;
+        if (k.comboBonus > 0) k.res.gold += k.comboBonus;
+        addXP(k, 8 + 4 * (k.combo - 1));
+      }
       return null;
     }
 
@@ -462,6 +498,8 @@
       }
       for (const [res, cost] of Object.entries(SOLDIER_COST)) k.res[res] -= cost;
       k.soldiers++;
+      k.recruited++;
+      if (k === owner) addXP(k, 6);
       return null;
     }
 
@@ -544,11 +582,21 @@
           army.phase = 'return';
           if (army.units > 0 && target.soldiers <= 0) {
             // pillage des ressources du vaincu (silencieux : le butin rejoint le topbar)
+            let looted = 0;
             for (const res of ['food', 'wood', 'stone', 'gold']) {
               const loot = Math.floor(target.res[res] * 0.3);
               if (loot > 0) {
                 target.res[res] -= loot;
                 k.res[res] += loot;
+                looted += loot;
+              }
+            }
+            // le butin total s'affiche en +N côté client (pièces + son)
+            if (looted > 0) {
+              army.loot = (army.loot || 0) + looted;
+              if (k === owner) {
+                addXP(k, Math.max(4, Math.round(looted / 10)));
+                k.goldEarned += Math.floor(target.res.gold * 0.3);
               }
             }
           }
@@ -573,6 +621,8 @@
       target.army = null;
       target.soldiers = 0;
       by.crowns++;
+      // gros gain d'XP pour le joueur conquérant
+      if (by === owner) addXP(by, 120);
       pushEvent('👑 ' + target.name + ' est tombé !', true);
     }
 
@@ -600,6 +650,13 @@
         if (def.prod.gold) gold += def.prod.gold * mult;
       }
 
+      // le niveau du joueur renforce la production (+2 % par niveau)
+      const pm = prodMult(k);
+      food *= pm;
+      wood *= pm;
+      stone *= pm;
+      gold *= pm;
+
       // la saison agit sur les récoltes (l'hiver est rude)
       food *= SEASONS[seasonIdx].mult;
 
@@ -610,6 +667,7 @@
       k.res.stone += stone * dt;
       k.res.gold += gold * dt;
       k.res.food -= upkeep * dt;
+      k.goldEarned += gold * dt;
 
       // famine
       if (k.res.food <= 0) {
@@ -645,6 +703,131 @@
       if (k.castle.hp < BUILDINGS.castle.hp && Date.now() - k.lastRaid > 20000) {
         k.castle.hp = Math.min(BUILDINGS.castle.hp, k.castle.hp + 1.5 * dt);
       }
+    }
+
+    // ------------------------------------------------------- progression joueur
+    // XP -> niveaux -> bonus de production (+2 %/niveau) : chaque action
+    // (bâtir, recruter, piller, conquérir, mission) fait avancer la barre.
+
+    function addXP(k, amount) {
+      k.xp += amount;
+      while (k.xp >= xpNeed(k.level)) {
+        k.xp -= xpNeed(k.level);
+        k.level++;
+        k.res.gold += 15 + 10 * (k.level - 1);   // prime de couronnement
+      }
+    }
+
+    function prodMult(k) {
+      return k === owner ? 1 + (k.level - 1) * 0.02 : 1;
+    }
+
+    function comboOf(k) {
+      if (k !== owner || k.combo < 2 || Date.now() >= k.comboUntil) return null;
+      return {
+        n: k.combo,
+        left: Math.ceil((k.comboUntil - Date.now()) / 1000),
+        bonus: k.comboBonus || 0,
+      };
+    }
+
+    // -------------------------------------------------------------- missions
+    // Objectifs courts, récompense immédiate (or + XP), enchaînement
+    // automatique. La mesure part d'une base capturée à la création :
+    // la barre ne peut pas régresser quand le joueur dépense.
+
+    function countBuildings(k, type) {
+      let n = 0;
+      for (const b of k.buildings) if (b.type === type) n++;
+      return n;
+    }
+
+    function newQuest() {
+      if (!owner || !owner.alive) return;
+      const progress = tickCount / GAME_SECONDS;        // 0..1 sur l'ère
+      const era = Math.min(3, Math.floor(progress * 4)); // 0..3 (saisons)
+      const pool = [];
+      const push = (kind, weight) => {
+        for (let i = 0; i < weight; i++) pool.push(kind);
+      };
+      // économie en début d'ère, guerre ensuite
+      push('build:farm', 5);
+      push('build:lumber', 4);
+      push('build:quarry', 3);
+      push('build:house', 3);
+      push('build:barracks', 2);
+      push('gold', 3);
+      push('pop', 3);
+      if (soldierCap(owner) > 0) push('recruit', 4);
+      if (progress > 0.25) push('crowns', 3);
+      const prevKind = quest ? quest.kind : null;
+      let kind = pool[Math.floor(Math.random() * pool.length)] || 'build:farm';
+      let guard = 0;
+      while (kind === prevKind && guard++ < 8) {
+        kind = pool[Math.floor(Math.random() * pool.length)] || kind;
+      }
+      const q = { kind, need: 0, base: 0, have: 0, gold: 0, xp: 0, done: false, at: tickCount };
+      switch (kind) {
+        case 'build:farm': q.need = 2 + (era > 1 ? 1 : 0); q.gold = 16 + era * 6; q.xp = 22; break;
+        case 'build:lumber': q.need = 2; q.gold = 16 + era * 6; q.xp = 22; break;
+        case 'build:quarry': q.need = era > 0 ? 2 : 1; q.gold = 18 + era * 6; q.xp = 22; break;
+        case 'build:house': q.need = 2; q.gold = 14 + era * 6; q.xp = 20; break;
+        case 'build:barracks': q.need = 1; q.gold = 22 + era * 8; q.xp = 30; break;
+        case 'recruit': q.need = 4 + era; q.gold = 15 + era * 6; q.xp = 24; break;
+        case 'gold': q.need = 70 + era * 45; q.gold = 12 + era * 6; q.xp = 20 + era * 6; break;
+        case 'pop': q.need = 3 + era; q.gold = 16 + era * 6; q.xp = 22; break;
+        case 'crowns': q.need = 1; q.gold = 60; q.xp = 110; break;
+        default: q.need = 2; q.gold = 15; q.xp = 20; break;
+      }
+      // base : la mission mesure le progrès à partir de maintenant
+      if (kind.indexOf('build:') === 0) q.base = countBuildings(owner, kind.slice(6));
+      else if (kind === 'recruit') q.base = owner.recruited;
+      else if (kind === 'gold') q.base = Math.floor(owner.goldEarned);
+      else if (kind === 'pop') q.base = owner.pop;
+      else if (kind === 'crowns') q.base = owner.crowns;
+      quest = q;
+    }
+
+    function questTick() {
+      if (!owner || !owner.alive) return;
+      if (questCooldown > 0) {
+        questCooldown--;
+        if (questCooldown === 0) newQuest();
+        return;
+      }
+      if (!quest) {
+        if (tickCount >= QUEST_FIRST) newQuest();
+        return;
+      }
+      if (quest.done) return;
+      // mission ignorée trop longtemps : elle s'efface sans récompense,
+      // la boucle repart aussitôt sur un nouvel objectif
+      if (tickCount - quest.at > QUEST_MAX_TICKS) {
+        quest = null;
+        questCooldown = 2;
+        return;
+      }
+      const kind = quest.kind;
+      let have = 0;
+      if (kind.indexOf('build:') === 0) have = countBuildings(owner, kind.slice(6)) - quest.base;
+      else if (kind === 'recruit') have = owner.recruited - quest.base;
+      else if (kind === 'gold') have = Math.floor(owner.goldEarned) - quest.base;
+      else if (kind === 'pop') have = owner.pop - quest.base;
+      else if (kind === 'crowns') have = owner.crowns - quest.base;
+      quest.have = Math.max(0, have);
+      if (quest.have >= quest.need) {
+        quest.have = quest.need;
+        quest.done = true;
+        owner.res.gold += quest.gold;
+        addXP(owner, quest.xp);
+        questCooldown = QUEST_COOLDOWN;
+      }
+    }
+
+    function questView() {
+      if (!quest) return null;
+      return { kind: quest.kind, need: quest.need, have: quest.have,
+               gold: quest.gold, xp: quest.xp, done: !!quest.done };
     }
 
     // ------------------------------------------------------------------ IA
@@ -748,6 +931,7 @@
           units: k.army.units,
           phase: k.army.phase,
           targetId: k.army.targetId,
+          loot: k.army.loot || 0,
         };
       }
       return {
@@ -818,6 +1002,11 @@
         army: k.army ? { phase: k.army.phase, units: k.army.units, targetId: k.army.targetId } : null,
         crowns: k.crowns,
         score: scoreOf(k),
+        // progression du joueur (XP, niveaux, combo de construction)
+        level: k.level,
+        xp: Math.floor(k.xp),
+        xpNeed: xpNeed(k.level),
+        combo: comboOf(k),
         secret: k.secret,
       };
     }
@@ -838,7 +1027,13 @@
         if (def.prod.stone) stone += def.prod.stone * mult;
         if (def.prod.gold) gold += def.prod.gold * mult;
       }
-      food *= SEASONS[seasonIdx].mult;   // la saison agit sur les récoltes
+      // cohérence avec la production réelle : niveau du joueur + saison
+      const pm = prodMult(k);
+      food *= pm;
+      wood *= pm;
+      stone *= pm;
+      gold *= pm;
+      food *= SEASONS[seasonIdx].mult;
       const upkeep = k.pop * 0.09 + k.soldiers * 0.18;
       return { food: r2(food - upkeep), wood: r2(wood), stone: r2(stone), gold: r2(gold) };
     }
@@ -862,6 +1057,7 @@
         colors: COLORS,
         timeLeft: Math.max(0, GAME_SECONDS - tickCount),
         season: SEASONS[seasonIdx].name,
+        quest: questView(),
         gameOver: over ? overInfo : null,
       });
     }
@@ -901,6 +1097,8 @@
       overInfo = null;
       seasonIdx = 0;
       tickCount = 0;
+      quest = null;
+      questCooldown = 0;
       world = generateWorld((Math.random() * 0xffffffff) >>> 0);
       owner = makeKingdom(name);
       makeAIKingdoms();
@@ -994,6 +1192,7 @@
         if (aiState.has(k.id)) tickAI(k);
       }
       if (events.length > MAX_EVENTS) events.length = MAX_EVENTS;
+      questTick();
       tickCount++;
 
       // changement de saison (toutes les 5 minutes) : l'horloge l'affiche,
@@ -1061,6 +1260,7 @@
         events,
         timeLeft: Math.max(0, GAME_SECONDS - tickCount),
         season: SEASONS[seasonIdx].name,
+        quest: questView(),
         gameOver: over ? overInfo : null,
       });
     }
@@ -1084,6 +1284,13 @@
         famine: k.famine,
         crowns: k.crowns,
         lastRaid: k.lastRaid,
+        level: k.level,
+        xp: k.xp,
+        recruited: k.recruited,
+        goldEarned: k.goldEarned,
+        combo: k.combo,
+        comboUntil: k.comboUntil,
+        comboBonus: k.comboBonus,
       };
     }
 
@@ -1103,6 +1310,8 @@
           kingdoms: Array.from(kingdoms.values()).map(serializeKingdom),
           events,
           ai: Array.from(aiState.entries()),
+          quest,
+          questCooldown,
         }));
       } catch (e) { /* stockage indisponible : on continue sans sauvegarde */ }
     }
@@ -1139,6 +1348,13 @@
           famine: kd.famine || 0,
           crowns: kd.crowns || 0,
           lastRaid: kd.lastRaid || 0,
+          level: kd.level || 1,
+          xp: kd.xp || 0,
+          recruited: kd.recruited || 0,
+          goldEarned: kd.goldEarned || 0,
+          combo: kd.combo || 0,
+          comboUntil: kd.comboUntil || 0,
+          comboBonus: kd.comboBonus || 0,
         };
         kingdoms.set(k.id, k);
         for (const b of k.buildings) occupyBuilding(b);
@@ -1148,6 +1364,8 @@
       if (Array.isArray(data.ai)) {
         for (const pair of data.ai) aiState.set(pair[0], pair[1]);
       }
+      quest = data.quest || null;
+      questCooldown = data.questCooldown || 0;
       // le royaume humain est celui qui n'est pas piloté par l'IA
       owner = null;
       for (const k of kingdoms.values()) {
