@@ -8,6 +8,10 @@
  * Guerre « vraiment simple » : clic sur un château ennemi -> barre
  * d'attaque (curseur + nombre de soldats) -> envoi. Zéro texte superflu :
  * tout passe par des icônes (assets Twemoji, licence CC-BY 4.0).
+ *
+ * Progression addictif : mission courante (bannière icônes + barre +
+ * récompense), combo de construction (feu + multiplicateur), niveau
+ * d'XP (étoile + barre) — tout en icônes, sans phrases à lire.
  */
 (function () {
 
@@ -442,6 +446,115 @@
     screen.hidden = false;
   }
 
+  // ---------------------------------------------------------- progression
+  // Mission courante, combo de construction et niveau d'XP : tout est
+  // affiché en icônes et barres de progression, sans phrases à lire.
+
+  let questRendered = null;
+
+  /* Icône de la mission : sprite du bâtiment concerné, sinon icône. */
+  function questIcon(q) {
+    if (q.kind.indexOf('build:') === 0) {
+      const spr = window.RLSPR && RLSPR.sprites.buildings[q.kind.slice(6)];
+      return spr ? spr.src : '';
+    }
+    const key = q.kind === 'recruit' ? 'sword'
+      : q.kind === 'gold' ? 'gold'
+        : q.kind === 'pop' ? 'pop'
+          : q.kind === 'crowns' ? 'crown' : 'scroll';
+    const spr = window.RLSPR && RLSPR.sprites.icons[key];
+    return spr ? spr.src : '';
+  }
+
+  function buildQuestDom(q) {
+    const banner = el('quest-banner');
+    banner.innerHTML = '';
+    const icon = document.createElement('img');
+    icon.className = 'qicon';
+    icon.src = questIcon(q);
+    icon.alt = '';
+    banner.appendChild(icon);
+    const mid = document.createElement('span');
+    mid.className = 'qmid';
+    const count = document.createElement('b');
+    count.id = 'quest-count';
+    mid.appendChild(count);
+    const bar = document.createElement('span');
+    bar.className = 'qbar';
+    const fill = document.createElement('span');
+    fill.id = 'quest-fill';
+    bar.appendChild(fill);
+    mid.appendChild(bar);
+    banner.appendChild(mid);
+    const reward = document.createElement('span');
+    reward.className = 'qreward';
+    reward.appendChild(smallIcon('gold'));
+    const g = document.createElement('b');
+    g.id = 'quest-gold';
+    reward.appendChild(g);
+    banner.appendChild(reward);
+    questRendered = { kind: q.kind, need: q.need };
+    banner.classList.remove('done');
+  }
+
+  function updateQuest(q) {
+    const banner = el('quest-banner');
+    if (!q) {
+      banner.hidden = true;
+      questRendered = null;
+      return;
+    }
+    banner.hidden = false;
+    // reconstruction seulement si la mission a changé
+    if (!questRendered || questRendered.kind !== q.kind || questRendered.need !== q.need) {
+      buildQuestDom(q);
+    }
+    const pct = Math.max(0, Math.min(1, q.have / Math.max(1, q.need)));
+    el('quest-fill').style.width = (pct * 100).toFixed(0) + '%';
+    el('quest-count').textContent = Math.min(q.have, q.need) + '/' + q.need;
+    el('quest-gold').textContent = '+' + q.gold;
+    banner.classList.toggle('done', !!q.done);
+  }
+
+  function updateCombo(me) {
+    const meter = el('combo-meter');
+    const combo = me && me.combo;
+    if (!combo || combo.n < 2) {
+      meter.hidden = true;
+      return;
+    }
+    meter.hidden = false;
+    el('combo-n').textContent = '×' + combo.n;
+    el('combo-fill').style.width =
+      Math.round(Math.max(0, Math.min(1, combo.left / 12)) * 100) + '%';
+  }
+
+  function updateLevel(me) {
+    if (!me || typeof me.level !== 'number') return;
+    el('lv-val').textContent = me.level;
+    const pct = Math.max(0, Math.min(1, (me.xp || 0) / Math.max(1, me.xpNeed || 1)));
+    el('lv-fill').style.width = (pct * 100).toFixed(0) + '%';
+  }
+
+  // ---------------------------------------------------------- bouton son
+
+  function bindSoundToggle() {
+    const btn = el('btn-sound');
+    if (!btn) return;
+    const paint = () => {
+      const key = (window.RLSND && RLSND.isMuted()) ? 'mute' : 'sound';
+      const spr = window.RLSPR && RLSPR.sprites.icons[key];
+      const img = btn.querySelector('img');
+      if (spr && img) img.src = spr.src;
+    };
+    btn.addEventListener('click', () => {
+      if (!window.RLSND) return;
+      RLSND.setMuted(!RLSND.isMuted());
+      paint();
+    });
+    paint();
+  }
+
   // ---------------------------------------------------------- toasts
   // Les événements sont désormais rares et courts (château tombé,
   // château attaqué, famine) : chaque nouvel événement passe en toast.
@@ -514,6 +627,10 @@
   UI.showQuitConfirm = showQuitConfirm;
   UI.setPauseNote = setPauseNote;
   UI.showEnd = showEnd;
+  UI.updateQuest = updateQuest;
+  UI.updateCombo = updateCombo;
+  UI.updateLevel = updateLevel;
+  UI.bindSoundToggle = bindSoundToggle;
 
   window.RLUI = UI;
 })();
