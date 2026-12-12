@@ -25,7 +25,7 @@
       <button id="btn-menu-play" class="btn primary">Jouer</button>
       <button id="btn-menu-multi" class="btn">Multijoueur</button>
       <button id="btn-menu-help" class="btn">Comment jouer ?</button>
-      <p class="menu-footer">Partie rapide inspirée de Northgard et OpenFront<br>Sprites : Kenney Medieval RTS (CC0) · Icônes : Twemoji (CC-BY 4.0) · Drapeau : game-icons.net (CC-BY 3.0)</p>
+      <p class="menu-footer">Partie rapide inspirée de Northgard et OpenFront<br>Sprites : Kenney Medieval RTS (CC0) · Icônes : Twemoji (CC-BY 4.0) · Drapeau : game-icons.net (CC-BY 3.0)<br>Sons : « 80 CC0 RPG SFX » rubberduck, OpenGameArt.org (CC0)</p>
     </div>
 
     <!-- Page : jouer -->
@@ -68,6 +68,8 @@
         <p>Chaque partie dure <b>20 minutes</b>. Deux façons de l'emporter :</p>
         <p>&bull; <b>Domination</b> : détruisez tous les châteaux rivaux (ou survivez en dernier) et la victoire est immédiate ;</p>
         <p>&bull; <b>Fin de l'ère</b> : au terme du chrono, le royaume au <b>score le plus élevé</b> l'emporte.</p>
+        <h3>Missions, combo et niveaux</h3>
+        <p>La bannière en haut montre votre <b>mission</b> en cours : accomplissez-la pour de l'or et de l'XP, la suivante arrive aussitôt. Enchaînez les constructions en moins de 12 s pour faire grimper le <b>combo</b> (or bonus !). Chaque niveau d'XP renforce votre production de +2&nbsp;%.</p>
         <h3>Les saisons</h3>
         <p>L'ère traverse 4 saisons de 5 minutes : Printemps (récoltes +10&nbsp;%), Été (normal), Automne (-15&nbsp;%) et <b>Hiver (-50&nbsp;%)</b>. Constituez des réserves avant l'hiver !</p>
         <h3>Le score</h3>
@@ -91,6 +93,7 @@
       <span class="res" id="res-gold"><img class="res-icon" data-icon="gold" alt=""><b>0</b><i id="rate-gold"></i></span>
       <span class="res" id="res-pop"><img class="res-icon" data-icon="pop" alt=""><b>0/0</b></span>
       <span class="res" id="res-soldiers"><img class="res-icon" data-icon="sword" alt=""><b>0/0</b></span>
+      <span class="res" id="res-level"><img class="res-icon" data-icon="star" alt=""><b id="lv-val">1</b><span class="lv-bar"><span id="lv-fill"></span></span></span>
       <span class="res" id="res-score"><img class="res-icon" data-icon="crown" alt=""><b id="score-val">0</b><i>pts</i></span>
     </div>
 
@@ -100,6 +103,17 @@
     </div>
 
     <button id="btn-pause" class="btn small">Menu</button>
+    <button id="btn-sound" class="btn small" title="Son activé / coupé"><img class="aicon" alt=""></button>
+
+    <!-- mission en cours : icône, progression, récompense (aucun texte) -->
+    <div id="quest-banner" class="panel" hidden></div>
+
+    <!-- combo de construction : icône feu, multiplicateur, fenêtre -->
+    <div id="combo-meter" class="panel" hidden>
+      <img class="res-icon" data-icon="fire" alt="">
+      <b id="combo-n">×2</b>
+      <span class="qbar combo-bar"><span id="combo-fill"></span></span>
+    </div>
 
     <div id="war-panel" class="panel">
       <div id="war-targets"></div>
@@ -177,7 +191,9 @@
   </div>
 
   <script src="public/js/assets.js"></script>
+  <script src="public/js/sounds.js"></script>
   <script src="public/js/sprites.js"></script>
+  <script src="public/js/snd.js"></script>
   <script src="public/js/engine.js"></script>
   <script src="public/js/net.js"></script>
   <script src="public/js/ui.js"></script>
