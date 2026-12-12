@@ -333,6 +333,8 @@ function createGame(world) {
               looted += loot;
             }
           }
+          // cumul affiché côté client (pièces + son de butin)
+          if (looted > 0) army.loot = (army.loot || 0) + looted;
           pushEvent(k.name + ' a pillé le royaume de ' + target.name + ' (' + looted + ' ressources) !', true);
         } else if (army.units > 0) {
           pushEvent('L\'assaut de ' + k.name + ' sur ' + target.name + ' a été repoussé !');
@@ -447,6 +449,7 @@ function createGame(world) {
         units: k.army.units,
         phase: k.army.phase,
         targetId: k.army.targetId,
+        loot: k.army.loot || 0,
       };
     }
     return {
