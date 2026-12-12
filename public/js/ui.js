@@ -97,7 +97,11 @@
     setRes('stone', you.res.stone, fmtRate(you.rates ? you.rates.stone : null));
     setRes('gold', you.res.gold, fmtRate(you.rates ? you.rates.gold : null));
     el('res-pop').querySelector('b').textContent = you.pop + '/' + you.popCap;
-    el('res-soldiers').querySelector('b').textContent = you.soldiers + '/' + you.soldierCap;
+    // soldats : masqués tant qu'il n'y a pas de caserne — moins de bruit
+    el('res-soldiers').hidden = !you.soldierCap;
+    if (you.soldierCap) {
+      el('res-soldiers').querySelector('b').textContent = you.soldiers + '/' + you.soldierCap;
+    }
     el('score-val').textContent = you.score;
     UI.mySoldiers = you.soldiers;
 
@@ -135,7 +139,12 @@
     const span = el('res-' + name);
     span.querySelector('b').textContent = Math.floor(value);
     const i = span.querySelector('i');
-    if (i) i.textContent = rate || '';
+    if (i) {
+      // taux masqué quand nul, rouge quand négatif
+      const n = parseFloat(rate);
+      i.textContent = (rate && !isNaN(n) && Math.abs(n) >= 0.05) ? rate : '';
+      i.classList.toggle('neg', !isNaN(n) && n < -0.049);
+    }
   }
 
   // ---------------------------------------------------------- construction
@@ -209,6 +218,7 @@
     if (!k || !k.alive) return;
     if (typeof freshSoldiers === 'number') UI.mySoldiers = freshSoldiers;
     UI.attackTargetId = k.id;
+    UI.attackK = k;
     el('attack-name').textContent = k.name;
     el('attack-dot').style.background = k.color;
     syncAttackSlider();
@@ -228,10 +238,23 @@
     slider.value = v;
     el('attack-units-label').textContent = v;
     el('btn-send-attack').disabled = UI.mySoldiers < 1;
+    syncAttackDef();
+  }
+
+  /* Défenseurs visibles avant l'envoi : nombre de soldats rivaux +
+   * Points de vie du château — comparer avant d'attaquer. */
+  function syncAttackDef() {
+    if (!UI.attackTargetId) return;
+    const k = UI.attackK;
+    if (!k || !k.alive) return;
+    el('attack-def-count').textContent = k.soldiers;
+    const pct = Math.max(0, Math.min(1, (k.castleHp || 0) / Math.max(1, k.castleMaxHp || 1)));
+    el('attack-hp-fill').style.width = (pct * 100).toFixed(0) + '%';
   }
 
   function closeAttackBar() {
     UI.attackTargetId = null;
+    UI.attackK = null;
     const bar = el('attack-bar');
     if (bar) bar.hidden = true;
   }
@@ -276,7 +299,8 @@
       const row = document.createElement('div');
       row.className = 'war-target'
         + (isMe ? ' me' : '')
-        + (k.alive ? '' : ' dead');
+        + (k.alive ? '' : ' dead')
+        + (k.army && k.alive ? ' warring' : '');
       if (!k.alive) row.appendChild(smallIcon('skull'));
       const dot = document.createElement('span');
       dot.className = 'dot';
@@ -452,6 +476,25 @@
 
   let questRendered = null;
 
+  /* Retire la cible lumineuse du bouton précédent. */
+  function clearQuestTarget() {
+    document.querySelectorAll('.quest-target').forEach((b) => b.classList.remove('quest-target'));
+  }
+
+  /* Allume le bouton concerné par la mission : bouton de construction
+   * du bâtiment, bouton de recrutement... rien pour les autres. */
+  function applyQuestTarget(q) {
+    clearQuestTarget();
+    if (!q) return;
+    let target = null;
+    if (q.kind.indexOf('build:') === 0) {
+      target = document.querySelector('.build-btn[data-type="' + q.kind.slice(6) + '"]');
+    } else if (q.kind === 'recruit') {
+      target = el('btn-recruit');
+    }
+    if (target) target.classList.add('quest-target');
+  }
+
   /* Icône de la mission : sprite du bâtiment concerné, sinon icône. */
   function questIcon(q) {
     if (q.kind.indexOf('build:') === 0) {
@@ -461,7 +504,8 @@
     const key = q.kind === 'recruit' ? 'sword'
       : q.kind === 'gold' ? 'gold'
         : q.kind === 'pop' ? 'pop'
-          : q.kind === 'crowns' ? 'crown' : 'scroll';
+          : q.kind === 'tax' ? 'gold'
+            : q.kind === 'crowns' ? 'crown' : 'scroll';
     const spr = window.RLSPR && RLSPR.sprites.icons[key];
     return spr ? spr.src : '';
   }
@@ -492,9 +536,15 @@
     const g = document.createElement('b');
     g.id = 'quest-gold';
     reward.appendChild(g);
+    if (!q.gold) reward.classList.add('none');
     banner.appendChild(reward);
+    // flèche dorée rebondissante sous la bannière
+    const arrow = document.createElement('span');
+    arrow.className = 'q-arrow';
+    banner.appendChild(arrow);
     questRendered = { kind: q.kind, need: q.need };
     banner.classList.remove('done');
+    applyQuestTarget(q);
   }
 
   function updateQuest(q) {
@@ -502,6 +552,7 @@
     if (!q) {
       banner.hidden = true;
       questRendered = null;
+      clearQuestTarget();
       return;
     }
     banner.hidden = false;

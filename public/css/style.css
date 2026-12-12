@@ -193,6 +193,7 @@ html, body {
 .res { display: flex; align-items: center; gap: 5px; font-size: 21px; color: #3a2c1e; }
 .res b { font-weight: normal; min-width: 30px; text-align: left; }
 .res i { font-size: 15px; color: #7d5a32; font-style: normal; }
+.res i.neg { color: #b03020; font-weight: bold; }
 .res-icon { width: 18px; height: 18px; }
 
 /* panneau royaumes (classement compact) */
@@ -235,7 +236,7 @@ html, body {
 #btn-recruit .rcost b { font-weight: normal; }
 #btn-recruit.unaffordable .rcost { color: #ffb0a0; }
 
-/* barre d'attaque (ouverte au clic sur un château ennemi) */
+/* ---------------- barre d'attaque (ouverte au clic sur un château ennemi) ---------------- */
 #attack-bar {
   position: absolute;
   bottom: 122px;
@@ -248,12 +249,37 @@ html, body {
   z-index: 25;
 }
 #attack-bar .dot { flex: none; }
-#attack-name { font-size: 21px; color: #5a3a22; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#attack-name { font-size: 21px; color: #5a3a22; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #attack-bar img.aicon { width: 20px; height: 20px; }
-#attack-bar input[type=range] { width: 150px; accent-color: #9e2f22; }
+#attack-bar input[type=range] { width: 130px; accent-color: #9e2f22; }
 #attack-units-label { font-size: 20px; color: #5a3a22; min-width: 26px; text-align: center; }
 #btn-send-attack { padding: 4px 10px; }
 #btn-send-attack img { display: block; }
+
+/* affrontement : mes soldats vs défenseurs + Points de vie du château */
+.atk-me, .atk-def { display: flex; align-items: center; gap: 5px; }
+.atk-me b { font-size: 20px; color: #2c6e1f; }
+.atk-def b { font-size: 20px; color: #a03020; }
+.atk-vs {
+  font-family: 'Press Start 2P', monospace;
+  font-size: 9px;
+  color: #7d5a32;
+}
+.atk-hp {
+  display: inline-block;
+  width: 44px;
+  height: 8px;
+  background: #5a3a22;
+  border-radius: 4px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.45);
+}
+.atk-hp span {
+  display: block;
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(180deg, #e2693c 0%, #b03020 100%);
+}
 
 /* barre de construction */
 #toolbar {
@@ -424,30 +450,104 @@ html, body {
 }
 #btn-sound img { width: 18px; height: 18px; display: block; }
 
-/* ---------------- mission en cours (bannière) ---------------- */
+/* ---------------- objectif courant (bannière géante) ---------------- */
 
 #quest-banner {
   position: absolute;
-  top: 66px;
+  top: 64px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 7px 16px;
+  gap: 12px;
+  padding: 9px 20px;
   z-index: 22;
   animation: quest-in .25s ease;
+  border-color: #a8722b;
 }
-#quest-banner .qicon { width: 26px; height: 26px; }
-#quest-banner .qmid { display: flex; flex-direction: column; gap: 3px; }
-#quest-banner #quest-count { font-size: 18px; color: #5a3a22; text-align: center; line-height: 1; }
+#quest-banner .qicon { width: 34px; height: 34px; }
+#quest-banner .qmid { display: flex; flex-direction: column; gap: 4px; }
+#quest-banner #quest-count { font-size: 21px; color: #5a3a22; text-align: center; line-height: 1; }
+#quest-banner .qbar { width: 130px; height: 11px; }
 #quest-banner .qreward { display: flex; align-items: center; gap: 3px; }
-#quest-banner .qreward img { width: 16px; height: 16px; }
-#quest-banner .qreward b { font-size: 18px; color: #8a6a10; font-weight: normal; }
+#quest-banner .qreward img { width: 18px; height: 18px; }
+#quest-banner .qreward b { font-size: 21px; color: #8a6a10; font-weight: normal; }
+#quest-banner .qreward.none { opacity: .35; }
 #quest-banner.done { animation: quest-done .55s ease 3; }
 #quest-banner.done .qreward b { color: #2c6e1f; }
+#quest-banner.done .qreward.none { opacity: .35; }
 @keyframes quest-in { from { opacity: 0; transform: translateX(-50%) translateY(-10px); } to { opacity: 1; transform: translateX(-50%); } }
 @keyframes quest-done { 50% { filter: brightness(1.25); box-shadow: 0 0 0 3px #58a63c, 0 6px 0 rgba(0,0,0,.35); } }
+
+/* flèche dorée rebondissante sous l'objectif : « par ici » */
+#quest-banner .q-arrow {
+  position: absolute;
+  left: 50%;
+  bottom: -17px;
+  width: 14px;
+  height: 14px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #ffd35c 0%, #e8a53c 100%);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  filter: drop-shadow(0 2px 0 rgba(0,0,0,.35));
+  animation: q-arrow-bounce .8s ease-in-out infinite;
+}
+@keyframes q-arrow-bounce {
+  0%, 100% { transform: translateX(-50%) translateY(0); }
+  50% { transform: translateX(-50%) translateY(5px); }
+}
+
+/* bouton ciblé par la mission : lueur dorée pulsante */
+.build-btn.quest-target, #btn-recruit.quest-target {
+  animation: quest-glow 1s ease-in-out infinite;
+}
+@keyframes quest-glow {
+  0%, 100% {
+    outline: 3px solid #ffd35c;
+    box-shadow: 0 0 0 3px rgba(255, 211, 92, .35), 0 0 14px 4px rgba(255, 211, 92, .55);
+    filter: brightness(1.08);
+  }
+  50% {
+    outline: 3px solid #ffd35c;
+    box-shadow: 0 0 0 6px rgba(255, 211, 92, .2), 0 0 20px 8px rgba(255, 211, 92, .8);
+    filter: brightness(1.2);
+  }
+}
+
+/* vignette rouge : une armée ennemie approche du château */
+#danger-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 18;
+  opacity: 0;
+  transition: opacity .4s ease;
+  box-shadow: inset 0 0 90px 28px rgba(190, 30, 20, 0);
+}
+#danger-vignette.active {
+  opacity: 1;
+  animation: danger-pulse 1.1s ease-in-out infinite;
+}
+@keyframes danger-pulse {
+  0%, 100% { box-shadow: inset 0 0 90px 28px rgba(190, 30, 20, .45); }
+  50% { box-shadow: inset 0 0 130px 44px rgba(190, 30, 20, .75); }
+}
+
+/* flash de saison au changement (teinte pleine page, très bref) */
+#season-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 17;
+  opacity: 0;
+}
+#season-flash.go {
+  animation: season-flash 1.1s ease-out forwards;
+}
+@keyframes season-flash {
+  0% { opacity: .5; }
+  100% { opacity: 0; }
+}
 
 /* barre de progression générique (mission, combo) */
 .qbar {
@@ -558,3 +658,18 @@ html, body {
 /* classement (panneau Royaumes) */
 .war-target.me { border-color: #f2c14e; background: rgba(255,255,255,.35); cursor: default; }
 .war-target.me:hover { background: rgba(255,255,255,.35); }
+
+/* royaume en campagne : la ligne pulse en rouge (guerre en cours) */
+.war-target.warring { border-color: #b03020; animation: war-pulse 1.1s ease-in-out infinite; }
+@keyframes war-pulse {
+  0%, 100% { background: rgba(210, 60, 40, .08); }
+  50% { background: rgba(210, 60, 40, .28); }
+}
+
+/* bouton recruter : bien visible, coût en icônes */
+#btn-recruit {
+  font-size: 19px;
+  background: linear-gradient(180deg, #b8503a 0%, #8f3222 100%);
+  border-color: #6b2418;
+}
+#btn-recruit:hover { filter: brightness(1.12); }
