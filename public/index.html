@@ -71,8 +71,12 @@
         <p>Les impôts s'accumulent au château : cliquez la pièce dorée au-dessus du donjon pour les encaisser.</p>
         <h3>Les saisons</h3>
         <p>Printemps +10&nbsp;% récoltes, Été normal, Automne -15&nbsp;%, <b>Hiver -50&nbsp;%</b>. Faites des réserves avant l'hiver !</p>
+        <h3>Le territoire</h3>
+        <p>Bouton <b>Étendre</b> <img class="res-icon" data-icon="expand" alt="" style="width:16px;height:16px;vertical-align:-3px"> : cliquez un point de la carte, 2 soldats partent du château et pavent une route. Chaque pavé agrandit votre terre — on ne construit que sur son territoire.</p>
         <h3>La guerre</h3>
-        <p>Caserne → soldats (bouton ⚔) → clic sur le château ennemi → assaut. Comparez vos soldats et les défenseurs avant d'envoyer.</p>
+        <p>Caserne → soldats (bouton ⚔) → clic sur le château ennemi → choix de la tactique puis assaut. Comparez vos soldats et les défenseurs avant d'envoyer.</p>
+        <p><img class="res-icon" data-icon="sword" alt="" style="width:16px;height:16px;vertical-align:-3px"> Assaut équilibré &bull; <img class="res-icon" data-icon="shield" alt="" style="width:16px;height:16px;vertical-align:-3px"> Siège : lent, épargne vos soldats, brise le château &bull; <img class="res-icon" data-icon="run" alt="" style="width:16px;height:16px;vertical-align:-3px"> Raid : éclair, butin doublé, pertes lourdes.</p>
+        <p><img class="res-icon" data-icon="bow" alt="" style="width:16px;height:16px;vertical-align:-3px"> La <b>tour d'archers</b> tire sur les attaquants à portée, avant qu'ils n'arrivent au château. Le bouton <b>Repli</b> <img class="res-icon" data-icon="retreat" alt="" style="width:16px;height:16px;vertical-align:-3px"> rappelle votre armée à tout moment.</p>
         <h3>Commandes</h3>
         <p>ZQSD / WASD / flèches : caméra &bull; molette : zoom &bull; Espace : château</p>
         <p>Clic : construire &bull; clic droit / Échap : annuler &bull; bouton <b>Menu</b> : pause</p>
@@ -114,6 +118,9 @@
 
     <div id="war-panel" class="panel">
       <div id="war-targets"></div>
+      <button id="btn-retreat" class="btn small" hidden title="Sonner la retraite : l'armée rentre au château avec ses soldats restants">
+        <img class="aicon" data-icon="retreat" alt="Retraite"> Repli
+      </button>
       <button id="btn-recruit" class="btn small" title="Recruter un soldat"></button>
     </div>
 
@@ -121,6 +128,17 @@
     <div id="attack-bar" class="panel" hidden title="Assaut">
       <span id="attack-dot" class="dot"></span>
       <b id="attack-name">Cible</b>
+      <span id="attack-tactics" class="atk-tactics" title="Choisir la tactique">
+        <button class="tactic-btn selected" data-tactic="assault" title="Assaut — équilibré : vitesse, pertes et butin standards">
+          <img class="aicon" data-icon="sword" alt=""><span>Assaut</span>
+        </button>
+        <button class="tactic-btn" data-tactic="siege" title="Siège — lent, épargne vos soldats, brise le château (+70 % dégâts)">
+          <img class="aicon" data-icon="shield" alt=""><span>Siège</span>
+        </button>
+        <button class="tactic-btn" data-tactic="raid" title="Raid — marche éclair, butin ×2,2, pertes lourdes">
+          <img class="aicon" data-icon="run" alt=""><span>Raid</span>
+        </button>
+      </span>
       <span class="atk-me" title="Vos soldats à envoyer">
         <img class="aicon" data-icon="sword" alt="">
         <input id="attack-units" type="range" min="1" max="1" value="1">
@@ -139,6 +157,12 @@
 
     <div id="toolbar" class="panel">
       <div id="build-buttons"></div>
+      <button id="btn-expand" title="Étendre le territoire : 2 soldats tracent une route qui agrandit votre terre">
+        <img class="bimg" data-icon="expand" alt="">
+        <span class="bname">Étendre</span>
+        <span class="bcost">2 soldats</span>
+        <span class="bdesc">Les soldats pavent une route vers le point visé : chaque pavé étend votre territoire (on y construit, on y plante des tours). Ils rentrent ensuite au château.</span>
+      </button>
     </div>
 
     <canvas id="minimap" width="160" height="160"></canvas>
@@ -204,9 +228,11 @@
   <script src="js/sounds.js"></script>
   <script src="js/sprites.js"></script>
   <script src="js/snd.js"></script>
+  <script src="js/worldgen.js"></script>
   <script src="js/engine.js"></script>
   <script src="js/net.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/game-war.js"></script>
 </body>
 </html>
